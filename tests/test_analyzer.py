@@ -10,7 +10,8 @@ def mock_gemini():
         
         # In the new architecture, manager.generate_structured returns a Tuple (Pydantic object, provider_name)
         from app.ai.schema import JobAnalysis
-        manager.generate_structured.return_value = (JobAnalysis.model_validate_json('''
+        from unittest.mock import AsyncMock
+        manager.generate_structured = AsyncMock(return_value=(JobAnalysis.model_validate_json('''
         {
             "recommendation_tier": "Strong",
             "match_score": 85,
@@ -40,10 +41,11 @@ def mock_gemini():
                 "urgency": "High"
             }
         }
-        '''), "gemini")
+        '''), "gemini"))
         yield manager
 
-def test_analyzer(mock_gemini):
+@pytest.mark.asyncio
+async def test_analyzer(mock_gemini):
     analyzer = JobAnalyzer()
     
     job = Job(
@@ -55,7 +57,7 @@ def test_analyzer(mock_gemini):
         source="Test"
     )
     
-    analyzed_job = analyzer.analyze(job)
+    analyzed_job = await analyzer.analyze(job)
     
     assert analyzed_job.should_apply is True
     assert analyzed_job.recommendation_tier == "Strong"
@@ -63,10 +65,12 @@ def test_analyzer(mock_gemini):
     assert analyzed_job.fresher_friendly is True
     assert analyzed_job.ai_analysis_status == "success"
 
+@pytest.mark.asyncio
 @patch("app.ai.analyzer.get_provider_manager")
-def test_analyzer_rate_limited(MockProvider):
+async def test_analyzer_rate_limited(MockProvider):
+    from unittest.mock import AsyncMock
     manager = MockProvider.return_value
-    manager.generate_structured.side_effect = Exception("429 RESOURCE_EXHAUSTED Quota Exceeded")
+    manager.generate_structured = AsyncMock(side_effect=Exception("429 RESOURCE_EXHAUSTED Quota Exceeded"))
     
     analyzer = JobAnalyzer()
     
@@ -79,7 +83,7 @@ def test_analyzer_rate_limited(MockProvider):
         source="Test"
     )
     
-    analyzed_job = analyzer.analyze(job)
+    analyzed_job = await analyzer.analyze(job)
     
     assert analyzed_job.ai_analysis_status == "rate_limited"
     assert analyzed_job.match_score == 0

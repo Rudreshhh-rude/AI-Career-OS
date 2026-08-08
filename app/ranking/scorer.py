@@ -8,6 +8,57 @@ keywords = config.load(
 
 class JobScorer:
 
+    def detect_experience(self, text: str):
+        text = text.lower()
+        
+        # Avoid penalizing explicitly academic experience
+        if re.search(r"professional experience is not required", text):
+            return 0, "academic", "professional experience is not required"
+        if re.search(r"(?:academic|project|coursework).*experience.*?accepted", text) or re.search(r"academic or project experience is acceptable", text):
+            return 0, "academic", "academic experience accepted"
+
+        # Look for various experience phrases
+        # Matches: "3+ years", "3 years of experience", "at least 3 years", "minimum 3 years", "2-3 years", "3 years building"
+        patterns = [
+            r"(?:minimum|at least)?\s*(\d+)(?:\+|-(\d+))?\s*years?(?:\s+of)?\s+(?:professional|industry|relevant|work)?\s*experience",
+            r"(?:minimum|at least)?\s*(\d+)(?:\+|-(\d+))?\s*years?\s+in\s+a\s+relevant\s+field",
+            r"(?:minimum|at least)\s*(\d+)(?:\+|-(\d+))?\s*years?",
+            r"(\d+)(?:\+|-(\d+))?\s*years?\s+building",
+            r"(\d+)\s*-\s*(\d+)\s*years?(?:\s+of)?\s+experience"
+        ]
+        
+        years_req = -1
+        req_type = "unknown"
+        best_evidence = ""
+        
+        for p in patterns:
+            for match in re.finditer(p, text):
+                window_start = max(0, match.start() - 60)
+                window_end = min(len(text), match.end() + 60)
+                context = text[window_start:window_end]
+                
+                # Check for preferred signals in context
+                is_pref = bool(re.search(r"\b(?:preferred|nice to have|nice-to-have|plus|bonus|ideally|would be a plus|preferred qualifications)\b", context))
+                # Check for required signals
+                is_req = bool(re.search(r"\b(?:required|must have|minimum|at least|required experience|you have|we require|qualifications)\b", context))
+                
+                # Default to required if no preferred signal is found, to be safe on typical phrasing
+                current_type = "preferred" if is_pref else "required"
+                
+                years = int(match.group(1))
+                # Update if this requires MORE years, or upgrades from unknown/preferred
+                if req_type == "unknown" or \
+                   (current_type == "required" and req_type != "required") or \
+                   (current_type == req_type and years > years_req):
+                    years_req = years
+                    req_type = current_type
+                    best_evidence = match.group(0)
+
+        if years_req == -1:
+            if re.search(r"\bintern(ship)?\b|\bnew grad(uate)?\b|\bgraduate engineer\b", text):
+                return 0, "academic", "implicit early career"
+
+        return years_req, req_type, best_evidence
 
     def score(self, job):
 
@@ -22,7 +73,7 @@ class JobScorer:
         
         # Company Tiers
         profile_data = config.load("profile.yaml")
-        tiers = profile_data.get("priority_companies", {})
+        tiers = profile_data.get("candidate", {}).get("priority_companies", {})
         
         from app.utils.text import normalize_company_name
         company_slug = normalize_company_name(job.company)
@@ -116,161 +167,167 @@ class JobScorer:
         
         # ─────────────────────────────────────────────────────────────
         # Pre-AI Rank Logic (Determines AI Analysis Budget Selection)
-        #
-        # Philosophy: Estimate "how valuable is it to spend an AI call on this job?"
-        # Uses cumulative signals. Negative signals penalize but don't eliminate.
-        # Final reject decisions are made by the AI, not the ranker.
         # ─────────────────────────────────────────────────────────────
         pre_ai_rank = 0
+        job.score_breakdown = {}
+        title_lower = (job.title or "").lower()
+        desc_lower = (job.description or "").lower()
+        text = (title_lower + " " + desc_lower)
         
-        # ── 1. Negative Signals (Senior/Lead/Manager) — Title only ──
-        neg_exp_title = ["senior", "lead", "staff", "principal", "manager", "director", "head of", "vp", "vice president", "chief"]
+        # ── 1. Negative Signals (Senior/Lead/Manager/Non-Tech) — Title only ──
+        neg_exp_title = ["senior", "lead", "staff", "principal", "manager", "director", "head of", "vp", "vice president", "chief", "manager,"]
+        title_penalty = 0
         for word in neg_exp_title:
-            if re.search(rf"\b{re.escape(word)}\b", job.title.lower()):
-                pre_ai_rank -= 100
+            if re.search(rf"\b{re.escape(word)}\b", title_lower):
+                title_penalty -= 150
                 break
 
-        # ── 1b. Negative Signals (Non-Technical Roles) — Title only ──
-        non_tech_title = ["sales", "account executive", "recruiter", "customer success", "customer support", "marketing", "hr", "human resources", "talent acquisition", "finance", "legal", "operations manager", "governance", "risk", "compliance", "grc", "business analyst", "program manager", "product manager"]
+        non_tech_title = [
+            "sales", "account executive", "recruiter", "customer success", "customer support", 
+            "marketing", "hr", "human resources", "talent acquisition", "finance", "legal", 
+            "operations manager", "governance", "risk", "compliance", "grc", "business analyst", 
+            "program manager", "product manager", "business development", "social media", 
+            "content", "graphic design", "video editing", "administration", "telecalling", 
+            "operations", "event", "pr", "public relations", "data entry", "executive assistant",
+            "associate, business"
+        ]
         for word in non_tech_title:
-            if re.search(rf"\b{re.escape(word)}\b", job.title.lower()):
-                pre_ai_rank -= 100
+            if re.search(rf"\b{re.escape(word)}\b", title_lower):
+                title_penalty -= 150
                 break
+        pre_ai_rank += title_penalty
+        job.score_breakdown["title_penalty"] = title_penalty
 
-        # ── 2. Experience requirement penalties ──
-        desc_lower = job.description.lower()
+        # ── 2. Robust Experience Detection & Penalties ──
+        years_req, req_type, exp_evidence = self.detect_experience(title_lower + " " + desc_lower)
+        exp_penalty = 0
         
-        exp_heavy_penalty = [
-            r"(?:5\+|6\+|7\+|8\+|9\+|10\+|10\+?)\s*(?:plus\s*)?years",
-            r"minimum\s*(?:of\s*)?(?:5|6|7|8|9|10)\s*years",
-            r"(?:5|6|7|8|9|10)\+?\s*years?\s*(?:of)?\s*(?:[a-z]+\s+){0,3}experience\s*required",
-            r"at least\s*(?:5|6|7|8|9|10)\s*years\s*(?:of)?\s*(?:professional|industry|work)\s*experience",
-        ]
-        exp_medium_penalty = [
-            r"(?:3\+|4\+)\s*(?:plus\s*)?years",
-            r"minimum\s*(?:of\s*)?(?:3|4)\s*years",
-            r"(?:3|4)\+?\s*years?\s*(?:of)?\s*(?:[a-z]+\s+){0,3}experience\s*required",
-            r"at least\s*(?:3|4)\s*years\s*(?:of)?\s*(?:professional|industry|work)\s*experience",
-        ]
-        exp_light_penalty = [
-            r"(?:1|2)\+?\s*years?\s*(?:of)?\s*(?:professional|industry|work)\s*experience(?:\s*required)?",
-        ]
-        
-        def _has_exp_req(regexes, desc_lower):
-            """Return True if any regex matches and is NOT in a 'preferred' context."""
-            for reg in regexes:
-                match = re.search(reg, desc_lower)
-                if match:
-                    context_window = desc_lower[max(0, match.start() - 80):match.end() + 80]
-                    # If clearly in a "preferred"/"nice to have" context, skip the penalty
-                    if re.search(r"(?:preferred|nice to have|bonus|ideally|plus if|optional)", context_window):
-                        continue
-                    # If explicitly academic/project/internship experience, skip
-                    if re.search(r"(?:academic|project|internship|university|research)\s*experience", context_window):
-                        continue
-                    return True
-            return False
-        
-        if _has_exp_req(exp_heavy_penalty, desc_lower):
-            pre_ai_rank -= 200
-        elif _has_exp_req(exp_medium_penalty, desc_lower):
-            pre_ai_rank -= 80
-        elif _has_exp_req(exp_light_penalty, desc_lower):
-            pre_ai_rank -= 15
+        if req_type == "required":
+            if years_req == 0:
+                exp_penalty = 0
+            elif years_req == 1:
+                exp_penalty = 0
+            elif years_req == 2:
+                exp_penalty = -40
+            elif years_req >= 3:
+                exp_penalty = -150
+        elif req_type == "preferred":
+            if years_req <= 2:
+                exp_penalty = 0
+            elif years_req == 3:
+                exp_penalty = -20
+            elif years_req >= 4:
+                exp_penalty = -50
+        elif req_type == "academic":
+            exp_penalty = 0
 
-        # ── 3. Strong positive: Intern / New Grad / Student — cumulative ──
-        strong_pos = [
-            "intern", "internship", "ai intern", "ml intern", "research intern",
-            "new grad", "new graduate", "student developer", "2028", "2027", "2026",
-            "summer program", "campus hire", "student program"
-        ]
-        med_pos = ["early career", "entry level", "entry-level", "graduate", "0-1 years", "0-2 years", "fresher", "trainee"]
+        pre_ai_rank += exp_penalty
+        job.score_breakdown["exp_penalty"] = exp_penalty
+
+        # ── 3. Explicit Early-Career Signals (Internship/Fresher Priority) ──
+        early_career_bonus = 0
         
-        for word in strong_pos:
-            if re.search(rf"\b{re.escape(word)}\b", text):
-                pre_ai_rank += 40  # Cumulative: multiple intern signals stack
+        # Internship / New Grad / Fresher (+40)
+        if any(re.search(p, text) for p in [
+            r"\bintern(ship)?\b", r"\bfresher\b", r"\bnew grad(uate)?\b", 
+            r"\bgraduate engineer\b", r"\buniversity graduate\b", 
+            r"\bcollege graduate\b", r"\bco-?op\b", r"\buniversity program\b", 
+            r"\bcampus hire\b", r"\bearly career\b", r"\bentry-?level\b", 
+            r"\bjunior\b", r"\b0-1 years\b"
+        ]):
+            early_career_bonus += 40
+            
+        pre_ai_rank += early_career_bonus
+        job.score_breakdown["early_career_bonus"] = early_career_bonus
 
-        for word in med_pos:
-            if re.search(rf"\b{re.escape(word)}\b", text):
-                pre_ai_rank += 20  # Cumulative
-
-        # ── 4. AI/ML relevance boost — cumulative ──
+        # ── 4. Role Relevance (Title) ──
+        title_bonus = 0
+        
+        # Tier A (+60): AI Engineer, ML Engineer, GenAI, LLM, Computer Vision, Data/AI Engineering, etc.
+        target_tier_a = [
+            r"\bai engineer(ing)?\b", r"\bml engineer(ing)?\b", r"\bmachine learning\b", 
+            r"\bai/ml\b", r"\bgenai\b", r"\bgenerative ai\b", r"\bllm\b", 
+            r"\bcomputer vision\b", r"\bnlp\b", r"\bapplied ai\b", 
+            r"\bapplied ml\b", r"\bai research\b", r"\bml research\b", r"\bdata engineering\b",
+            r"\bdata scientist\b", r"\bai developer\b", r"\bml developer\b"
+        ]
+        
+        # Tier B (+40): Software Engineer, Backend, Python, Full Stack.
+        target_tier_b = [
+            r"\bsoftware engineer(ing)?\b", r"\bsoftware developer\b", r"\bsoftware development\b", r"\bbackend\b", 
+            r"\bpython\b", r"\bfull stack\b", r"\bfrontend\b", r"\bweb developer\b",
+            r"\bplatform engineer\b", r"\binfrastructure\b", r"\bsre\b", r"\bdevops\b", r"\bapp developer\b"
+        ]
+        
+        # Tier C (+20): ECE, Embedded, Electronics, Firmware, Robotics, Edge AI, IoT, FPGA, VLSI, etc.
+        target_tier_c = [
+            r"\bembedded\b", r"\belectronics\b", r"\bfirmware\b", r"\brobotics\b", 
+            r"\bedge ai\b", r"\biot\b", r"\bfpga\b", r"\bvlsi\b", r"\bhardware\b", r"\bece\b"
+        ]
+        
+        if any(re.search(p, title_lower) for p in target_tier_a):
+            title_bonus = max(title_bonus, 60)
+        elif any(re.search(p, title_lower) for p in target_tier_b):
+            title_bonus = max(title_bonus, 40)
+        elif any(re.search(p, title_lower) for p in target_tier_c):
+            title_bonus = max(title_bonus, 20)
+        elif re.search(r"\bdeveloper\b|\bengineer\b", title_lower):
+            title_bonus = max(title_bonus, 10)
+            
+        pre_ai_rank += title_bonus
+        job.score_breakdown["title_bonus"] = title_bonus
+        
+        # ── 5. Description Relevance (Keywords) ──
+        # Max +10 each to avoid AI mention spam overpowering title
         ai_keywords = keywords["matching"]["positive"]["ai"]
-        ai_hit_count = 0
-        for word in ai_keywords:
-            if re.search(rf"\b{re.escape(word)}\b", text):
-                ai_hit_count += 1
-        # Scale: 1 hit=5, 2 hits=9, 3 hits=12, 4+ hits=15 (diminishing returns)
-        if ai_hit_count >= 4:
-            pre_ai_rank += 15
-        elif ai_hit_count == 3:
-            pre_ai_rank += 12
-        elif ai_hit_count == 2:
-            pre_ai_rank += 9
-        elif ai_hit_count == 1:
-            pre_ai_rank += 5
-
-        # ── 5. SWE/Development relevance boost — cumulative ──
+        ai_hit_count = sum(1 for w in ai_keywords if re.search(rf"\b{re.escape(w)}\b", desc_lower))
+        ai_bonus = min(ai_hit_count * 2, 10) 
+        
         dev_keywords = keywords["matching"]["positive"]["development"]
-        dev_hit_count = 0
-        for word in dev_keywords:
-            if re.search(rf"\b{re.escape(word)}\b", text):
-                dev_hit_count += 1
-        if dev_hit_count >= 4:
-            pre_ai_rank += 10
-        elif dev_hit_count >= 2:
-            pre_ai_rank += 6
-        elif dev_hit_count == 1:
-            pre_ai_rank += 3
-
-        # ── 6. ECE/Hardware relevance boost — cumulative ──
+        dev_hit_count = sum(1 for w in dev_keywords if re.search(rf"\b{re.escape(w)}\b", desc_lower))
+        dev_bonus = min(dev_hit_count * 2, 10) 
+        
         hw_keywords = keywords["matching"]["positive"]["hardware_ece"]
-        hw_hit_count = 0
-        for word in hw_keywords:
-            if re.search(rf"\b{re.escape(word)}\b", text):
-                hw_hit_count += 1
-        if hw_hit_count >= 3:
-            pre_ai_rank += 12
-        elif hw_hit_count >= 1:
-            pre_ai_rank += 6
+        hw_hit_count = sum(1 for w in hw_keywords if re.search(rf"\b{re.escape(w)}\b", desc_lower))
+        hw_bonus = min(hw_hit_count * 2, 10)
+        
+        pre_ai_rank += ai_bonus + dev_bonus + hw_bonus
+        job.score_breakdown["ai_bonus"] = ai_bonus
+        job.score_breakdown["dev_bonus"] = dev_bonus
+        job.score_breakdown["hw_bonus"] = hw_bonus
 
-        # ── 7. Research signal boost ──
-        research_keywords = keywords["matching"]["positive"]["research"]
-        for word in research_keywords:
-            if re.search(rf"\b{re.escape(word)}\b", text):
-                pre_ai_rank += 8
-                break  # One hit enough for research signal; prevents double counting "research intern" twice
-
-        # ── 8. India signal — included in pre_ai_rank ──
+        # ── 6. India / Remote Alignment ──
+        location_bonus = 0
         if re.search(r"\bindia\b", text):
-            pre_ai_rank += 10
-        if re.search(r"\bbengaluru\b|\bbangalore\b|\bhyderabad\b|\bmumbai\b|\bpune\b|\bnoida\b|\bgurgaon\b|\bchennai\b|\bkolkata\b|\bdelhi\b", text):
-            pre_ai_rank += 8
+            location_bonus += 15
+        elif re.search(r"\bremote\b", text):
+            location_bonus += 10
+        elif re.search(r"\bbengaluru\b|\bbangalore\b|\bhyderabad\b|\bmumbai\b|\bpune\b|\bnoida\b|\bgurgaon\b|\bchennai\b|\bkolkata\b|\bdelhi\b", text):
+            location_bonus += 15
+        
+        pre_ai_rank += location_bonus
+        job.score_breakdown["location_bonus"] = location_bonus
 
-        # ── 9. Remote signal — included in pre_ai_rank ──
-        if re.search(r"\bremote\b", text):
-            pre_ai_rank += 8
-        if re.search(r"\bwork from anywhere\b|\bworldwide\b|\bglobal\b", text):
-            pre_ai_rank += 5
-
-        # ── 10. Company Tier Tie-Breaker ──
+        # ── 7. Company Tier Tie-Breaker ──
+        tier_bonus = 0
         for t1 in tiers.get("tier1", []):
             if normalize_company_name(t1) == company_slug:
-                pre_ai_rank += 5
+                tier_bonus += 5
                 break
         else:
             for t2 in tiers.get("tier2", []):
                 if normalize_company_name(t2) == company_slug:
-                    pre_ai_rank += 3
+                    tier_bonus += 3
                     break
-                    
-        if job.is_startup:
+        
+        startup_bonus = 5 if job.is_startup else 0
+        pre_ai_rank += tier_bonus + startup_bonus
+        job.score_breakdown["tier_bonus"] = tier_bonus
+        job.score_breakdown["startup_bonus"] = startup_bonus
+
+        # ── 8. Salary/stipend mention ──
+        if re.search(r"\bstipend\b|\bfellowship\b|\bsalary\b", text):
             pre_ai_rank += 5
 
-        # ── 11. Salary/stipend mention (small positive) ──
-        if re.search(r"\bstipend\b|\bfellowship\b", text):
-            pre_ai_rank += 3
-                    
         job.pre_ai_rank = pre_ai_rank
-
         return job

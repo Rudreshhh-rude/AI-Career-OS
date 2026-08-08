@@ -85,8 +85,8 @@ def test_early_career_boost():
         description="We are hiring early career software engineers."
     )
     scorer.score(job)
-    # early career (med_pos +20) + dev signals = 20+ (plus company tier if in list)
-    assert job.pre_ai_rank >= 18
+    # early career bonus (+20) + title_bonus (+15)
+    assert job.pre_ai_rank >= 35
 
 def test_experience_penalty():
     scorer = JobScorer()
@@ -99,8 +99,8 @@ def test_experience_penalty():
         description="Must have 5+ years of experience required in Python."
     )
     scorer.score(job)
-    # -30 for 5+ years, +10 for Python = -20
-    assert job.pre_ai_rank < 0  
+    # -150 for 5+ years required
+    assert job.pre_ai_rank < -100
 
 def test_pre_ai_rank_internship_vs_senior_original(mock_config):
     scorer = JobScorer()
@@ -132,8 +132,8 @@ def test_pre_ai_rank_internship_vs_senior_original(mock_config):
     scored_intern = scorer.score(job_intern)
     scored_senior = scorer.score(job_senior)
     
-    # Intern gets +50 for 'intern', 'new grad' etc.
-    # Senior gets -100 for '5+ years' and +5 for Anthropic.
+    # Intern gets +40 for 'intern' bonus, +30 for new grad bonus, total 70+
+    # Senior gets -150 for '5+ years'
     assert scored_intern.pre_ai_rank > scored_senior.pre_ai_rank
     assert scored_intern.pre_ai_rank >= 50
-    assert scored_senior.pre_ai_rank < 0
+    assert scored_senior.pre_ai_rank < -100

@@ -27,6 +27,7 @@ class ProviderManager:
         }
         
         self.max_requests = ai_config.get("max_requests_per_provider", 30)
+        self.last_gemini_request = 0
 
     def _init_provider(self, name: str, models_config: dict):
         if name not in self.providers:
@@ -63,6 +64,13 @@ class ProviderManager:
                 
             provider = self.providers[provider_name]
             
+            if provider_name == "gemini":
+                now = time.time()
+                elapsed = now - self.last_gemini_request
+                if elapsed < 4.0:
+                    await asyncio.sleep(4.0 - elapsed)
+                self.last_gemini_request = time.time()
+            
             retries = 3
             for attempt in range(retries):
                 try:
@@ -76,6 +84,11 @@ class ProviderManager:
                     last_exception = e
                     
                     if "429" in error_str or "quota" in error_str or "resource_exhausted" in error_str or "rate limit" in error_str:
+                        # Hard quota exhaustion check
+                        if "tokens per day" in error_str or "tpd" in error_str or "daily limit" in error_str or "quota exceeded for metric" in error_str:
+                            usage["rate_limits"] += 1
+                            break # Do not retry on hard limits
+                            
                         if attempt < retries - 1:
                             await asyncio.sleep(2 ** attempt)  # Exponential backoff
                             continue
@@ -112,6 +125,13 @@ class ProviderManager:
                 
             provider = self.providers[provider_name]
             
+            if provider_name == "gemini":
+                now = time.time()
+                elapsed = now - self.last_gemini_request
+                if elapsed < 4.0:
+                    await asyncio.sleep(4.0 - elapsed)
+                self.last_gemini_request = time.time()
+            
             retries = 3
             for attempt in range(retries):
                 try:
@@ -123,6 +143,11 @@ class ProviderManager:
                     error_str = str(e).lower()
                     last_exception = e
                     if "429" in error_str or "quota" in error_str or "resource_exhausted" in error_str or "rate limit" in error_str:
+                        # Hard quota exhaustion check
+                        if "tokens per day" in error_str or "tpd" in error_str or "daily limit" in error_str or "quota exceeded for metric" in error_str:
+                            usage["rate_limits"] += 1
+                            break # Do not retry on hard limits
+                            
                         if attempt < retries - 1:
                             await asyncio.sleep(2 ** attempt)
                             continue

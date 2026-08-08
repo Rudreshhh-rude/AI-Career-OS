@@ -56,6 +56,6 @@ class GroqProvider(BaseAIProvider):
                     "content": prompt,
                 }
             ],
-            model=self.model_name
+            model="llama-3.1-8b-instant"
         )
         return chat_completion.choices[0].message.content

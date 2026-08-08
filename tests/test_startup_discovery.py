@@ -26,4 +26,4 @@ def test_startups_yaml_parsing(monkeypatch):
     assert "startups" in startups
     companies = [s["company"] for s in startups["startups"]]
     assert "Cursor" in companies
-    assert "Perplexity" in companies
+    assert "Baseten" in companies

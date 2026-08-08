@@ -1,5 +1,5 @@
 import pytest
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch, MagicMock, AsyncMock
 from app.resume.generator import AssetGenerator
 from app.models import Job
 
@@ -7,11 +7,11 @@ from app.models import Job
 def mock_gemini():
     with patch("app.resume.generator.ProviderManager") as MockClient:
         instance = MockClient.return_value
-        instance.generate.side_effect = [
+        instance.generate = AsyncMock(side_effect=[
             ("Resume Notes", "groq"),
             ("Cover Letter", "groq"),
             ("Cold Email", "groq")
-        ]
+        ])
         yield instance
 
 @pytest.fixture
@@ -38,7 +38,8 @@ def test_generator(mock_gemini, mock_resume_mgr):
     
     # Mock settings so threshold is 90
     with patch("app.resume.generator.config.load", return_value={"thresholds": {"resume_generation_min_score": 90}}):
-        assets = generator.generate_all(job)
+        import asyncio
+        assets = asyncio.run(generator.generate_all(job))
         
         assert "resume_notes" in assets
         assert "cover_letter" in assets

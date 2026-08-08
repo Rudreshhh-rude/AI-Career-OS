@@ -14,13 +14,14 @@ class AssetGenerator:
         self.resume_mgr = ResumeManager()
         self.resources = config.load("resources.yaml")
 
-    def generate_all(self, job):
+    async def generate_all(self, job):
         assets = {}
         resume_context = self.resume_mgr.get_full_context()
         
         if "John Doe" in resume_context or "john.doe@example.com" in resume_context:
             logger.warning("Placeholder 'John Doe' detected in resume. Skipping fake asset generation.")
             assets["README"] = "# Action Required\nYour resume contains placeholder data ('John Doe'). Please update `config/resume.md` and `config/projects.md` with your real information before assets can be generated."
+            assets["placeholder_error"] = True
             return assets
             
         tier = getattr(job, "recommendation_tier", "Unknown")
@@ -34,19 +35,22 @@ class AssetGenerator:
                     resume=resume_context,
                     job=safe_desc
                 )
-                assets["resume_notes"] = self.provider_manager.generate(prompt)[0]
+                res, _ = await self.provider_manager.generate(prompt)
+                assets["resume_notes"] = res
                 
                 cl_prompt = COVER_LETTER_PROMPT.format(
                     resume=resume_context,
                     job=safe_desc
                 )
-                assets["cover_letter"] = self.provider_manager.generate(cl_prompt)[0]
+                res, _ = await self.provider_manager.generate(cl_prompt)
+                assets["cover_letter"] = res
                 
                 email_prompt = COLD_EMAIL_PROMPT.format(
                     resume=resume_context,
                     job=safe_desc
                 )
-                assets["cold_email"] = self.provider_manager.generate(email_prompt)[0]
+                res, _ = await self.provider_manager.generate(email_prompt)
+                assets["cold_email"] = res
                 
             except Exception as e:
                 logger.error(f"Failed to generate application assets: {e}")

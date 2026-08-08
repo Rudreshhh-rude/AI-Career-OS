@@ -10,7 +10,7 @@ class CompanyIntelligenceManager:
         # Use the centralized ProviderManager — no hardcoded GeminiClient
         self.provider_manager = get_provider_manager()
 
-    def get_intelligence(self, job):
+    async def get_intelligence(self, job):
         company_name = job.company
         
         cached = get_cached_company(company_name)
@@ -29,7 +29,7 @@ class CompanyIntelligenceManager:
         
         try:
             # Use generate_structured so the response is a valid Pydantic model
-            result, provider_name = self.provider_manager.generate_structured(prompt, CompanyProfile)
+            result, provider_name = await self.provider_manager.generate_structured(prompt, CompanyProfile)
             data = result.model_dump()
             # tech_stack is a list — serialise for cache compatibility
             data["tech_stack"] = list(data.get("tech_stack", []))

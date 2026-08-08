@@ -211,7 +211,8 @@ def get_pending_jobs():
                quality_score, priority_score, recommendation_tier,
                match_score, eligible_2028, fresher_friendly, should_apply,
                required_skills, preferred_skills, missing_skills,
-               ai_reason, ai_provider, ai_analysis_status, id
+               ai_reason, ai_provider, ai_analysis_status, id,
+               india_eligible, location_type, work_mode, job_category
         FROM jobs
         WHERE ai_analysis_status = 'pending'
     """
@@ -244,6 +245,10 @@ def get_pending_jobs():
         job.ai_provider = row[17]
         job.ai_analysis_status = row[18]
         job.id = row[19]
+        job.india_eligible = bool(row[20])
+        job.location_type = row[21]
+        job.work_mode = row[22]
+        job.job_category = row[23]
         
         pending_jobs.append(job)
         

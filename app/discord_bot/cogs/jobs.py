@@ -2,7 +2,8 @@ import discord
 from discord.ext import commands
 from discord import app_commands
 from app.discord_bot.bot import is_authorized
-from app.utils.db_handler import get_recent_passed_jobs, get_job_by_id, update_job_status, search_jobs, get_startup_jobs
+from app.utils.db_handler import get_recent_passed_jobs, get_job_by_id, update_job_status, search_jobs, get_startup_jobs, get_pending_jobs
+from app.ranking.scorer import JobScorer
 import json
 import os
 
@@ -25,6 +26,8 @@ class JobActionsView(discord.ui.View):
         success = update_job_status(self.job_id, "Applied")
         if success:
             await interaction.response.send_message(f"✅ Job {self.job_id} marked as Applied.", ephemeral=True)
+            from app.notifier import notify_action
+            await notify_action(f"Job {self.job_id} marked as **Applied** by {interaction.user.name}.")
         else:
             await interaction.response.send_message("❌ Failed to update status.", ephemeral=True)
 
@@ -33,6 +36,8 @@ class JobActionsView(discord.ui.View):
         success = update_job_status(self.job_id, "Rejected")
         if success:
             await interaction.response.send_message(f"🗑️ Job {self.job_id} marked as Rejected.", ephemeral=True)
+            from app.notifier import notify_action
+            await notify_action(f"Job {self.job_id} marked as **Rejected** by {interaction.user.name}.")
         else:
             await interaction.response.send_message("❌ Failed to update status.", ephemeral=True)
 
@@ -294,6 +299,8 @@ class JobsCog(commands.Cog):
         success = update_job_status(job_id, status.value)
         if success:
             await interaction.response.send_message(f"✅ Job ID {job_id} marked as **{status.value}**.")
+            from app.notifier import notify_action
+            await notify_action(f"Job {job_id} marked as **{status.value}** by {interaction.user.name}.")
         else:
             await interaction.response.send_message(f"❌ Failed to update Job ID {job_id}. Not found.", ephemeral=True)
 
@@ -317,3 +324,151 @@ class JobsCog(commands.Cog):
                 inline=False
             )
         await interaction.response.send_message(embed=embed)
+
+    @app_commands.command(name="jobs", description="Quick actionable dashboard of top pending jobs (Pre-AI ranking)")
+    @is_authorized()
+    async def jobs(self, interaction: discord.Interaction):
+        await interaction.response.defer(thinking=True)
+        pending_jobs = get_pending_jobs()
+        if not pending_jobs:
+            await interaction.followup.send("No pending jobs found in the backlog.")
+            return
+
+        for job in pending_jobs:
+            job.title = job.title or ""
+            job.description = job.description or ""
+            job.company = job.company or ""
+            job.url = job.url if (job.url and str(job.url).startswith("http")) else "https://example.com/no-url-provided"
+
+        scorer = JobScorer()
+        scored_jobs = [scorer.score(job) for job in pending_jobs]
+        scored_jobs.sort(key=lambda x: getattr(x, 'pre_ai_rank', 0), reverse=True)
+
+        top_jobs = scored_jobs[:100]
+        
+        summary = f"**Pending Jobs Dashboard**\nTotal pending jobs: {len(pending_jobs)} | Showing top {len(top_jobs)}\n\n"
+        
+        messages = []
+        current_msg = summary
+        
+        for job in top_jobs:
+            exp = getattr(job, 'experience', None)
+            exp_str = exp if exp else "Not provided"
+            
+            signals = []
+            if getattr(job, 'fresher_friendly', False): signals.append("Fresher Friendly")
+            if "intern" in job.title.lower(): signals.append("Internship")
+            signal_str = ", ".join(signals) if signals else "N/A"
+            
+            # Using job.id safely
+            job_str = (
+                f"**[{job.id}] {job.title} @ {job.company}**\n"
+                f"📍 {job.location or 'Not provided'} | 🏢 {job.source or 'Not provided'}\n"
+                f"⭐ Pre-AI Rank: {getattr(job, 'pre_ai_rank', 0)} | 🎓 Exp: {exp_str} | 🚀 Signals: {signal_str}\n"
+                f"🔗 [Apply Here]({job.url})\n\n"
+            )
+            
+            if len(current_msg) + len(job_str) > 1900:
+                messages.append(current_msg)
+                current_msg = job_str
+            else:
+                current_msg += job_str
+                
+        if current_msg:
+            messages.append(current_msg)
+            
+        for msg in messages:
+            await interaction.followup.send(msg)
+
+    @app_commands.command(name="job", description="View detailed application view for one job")
+    @is_authorized()
+    async def job_detail(self, interaction: discord.Interaction, job_id: int):
+        job = get_job_by_id(job_id)
+        if not job:
+            await interaction.response.send_message(f"Job ID {job_id} not found.", ephemeral=True)
+            return
+
+        from app.models import Job
+        job_obj = Job(
+            title=job.get('title') or '',
+            company=job.get('company') or '',
+            location=job.get('location') or '',
+            url=job.get('url') or '',
+            source=job.get('source') or '',
+            description=job.get('description') or ''
+        )
+        scorer = JobScorer()
+        scored_job = scorer.score(job_obj)
+        pre_ai_rank = getattr(scored_job, 'pre_ai_rank', 'Unknown')
+
+        job_url = job.get('url')
+        job_url = job_url if (job_url and str(job_url).startswith("http")) else "https://example.com/no-url-provided"
+
+        embed = discord.Embed(
+            title=f"Job {job['id']}: {job.get('title') or 'Not provided'} @ {job.get('company') or 'Not provided'}",
+            url=job_url,
+            color=discord.Color.gold()
+        )
+
+        embed.add_field(name="Location", value=job.get('location') or "Not provided by source", inline=True)
+        embed.add_field(name="Remote/Work Mode", value=job.get('work_mode') or "Not provided by source", inline=True)
+        embed.add_field(name="Job Type", value=job.get('employment_type') or "Not provided by source", inline=True)
+        
+        embed.add_field(name="Source", value=job.get('source') or "Not provided by source", inline=True)
+        embed.add_field(name="Experience Req", value=job.get('experience') or "Not provided by source", inline=True)
+        embed.add_field(name="Salary/Stipend", value=job.get('salary') or "Not provided by source", inline=True)
+        
+        embed.add_field(name="Posting Date", value="Not provided by source", inline=True)
+        embed.add_field(name="Application Deadline", value="Not provided by source", inline=True)
+        embed.add_field(name="Pre-AI Score", value=str(pre_ai_rank), inline=True)
+        
+        ai_status = job.get('ai_analysis_status', 'pending')
+        if ai_status == 'success':
+            embed.add_field(name="AI Tier", value=job.get('recommendation_tier', 'Unknown'), inline=True)
+            embed.add_field(name="AI Match Score", value=str(job.get('match_score', 0)), inline=True)
+            embed.add_field(name="2028 Eligible", value="Yes" if job.get('eligible_2028') else "No", inline=True)
+            
+            reason = job.get('ai_reason', 'Not provided')
+            embed.add_field(name="AI Reasoning", value=reason[:1000] + ("..." if len(reason) > 1000 else ""), inline=False)
+            
+            missing = job.get('missing_skills')
+            if missing and missing != "[]":
+                try:
+                    missing_list = json.loads(missing)
+                    embed.add_field(name="Missing Skills", value=", ".join(missing_list), inline=False)
+                except:
+                    embed.add_field(name="Missing Skills", value="Parse Error", inline=False)
+            else:
+                embed.add_field(name="Missing Skills", value="None identified", inline=False)
+                
+            req = job.get('required_skills')
+            if req and req != "[]":
+                try:
+                    req_list = json.loads(req)
+                    embed.add_field(name="Required Skills", value=", ".join(req_list), inline=False)
+                except:
+                    pass
+        else:
+            embed.add_field(name="AI Information", value="Not available yet — AI analysis has not been performed.", inline=False)
+            
+        desc = job.get('description') or ''
+        if desc:
+            if len(desc) > 950:
+                clean_desc = desc[:950] + "... [View Original URL for full description]"
+            else:
+                clean_desc = desc
+            embed.add_field(name="Description Preview", value=clean_desc, inline=False)
+        else:
+            embed.add_field(name="Description Preview", value="Not provided by source", inline=False)
+            
+        safe_title = "".join(c if c.isalnum() or c.isspace() else "_" for c in job.get('title', '')).replace(" ", "_")
+        safe_company = "".join(c if c.isalnum() or c.isspace() else "_" for c in job.get('company', '')).replace(" ", "_")
+        dir_path = f"data/applications/{safe_company}_{safe_title}"
+        
+        if os.path.exists(dir_path) and any(f.endswith(".md") or f.endswith(".pdf") for f in os.listdir(dir_path)):
+            embed.add_field(name="Application Assets", value=f"Generated and available in `{dir_path}/`. Use `/job-assets {job_id}` to retrieve.", inline=False)
+        else:
+            embed.add_field(name="Application Assets", value="Application assets: Not generated yet", inline=False)
+            
+        view = JobActionsView(job['id'], job_url)
+        await interaction.response.send_message(embed=embed, view=view)
