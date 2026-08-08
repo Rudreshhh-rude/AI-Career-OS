@@ -1,0 +1,66 @@
+candidate:
+
+  graduation_year: 2028
+
+  degree:
+    - Electronics and Communication Engineering
+
+  target_roles:
+    - AI Engineer
+    - Machine Learning Engineer
+    - Software Engineer
+    - GenAI Engineer
+    - Backend Engineer
+    - AI Intern
+    - ML Intern
+
+  preferred_locations:
+    - India
+    - Remote
+
+  skills:
+
+    programming:
+      - Python
+      - C
+      - Java
+
+    ai_ml:
+      - Machine Learning
+      - Deep Learning
+      - NLP
+      - Generative AI
+      - LLMs
+      - PyTorch
+      - TensorFlow
+      - LLM
+      - Generative AI
+      - SQL
+      - Git
+      - Docker
+
+  priority_companies:
+    tier1:
+      - OpenAI
+      - Anthropic
+      - Cursor
+      - Perplexity
+      - Hugging Face
+    tier2:
+      - Cohere
+      - Pinecone
+      - Together AI
+      - Mistral
+      - ElevenLabs
+    tier3:
+      - NVIDIA
+      - AMD
+      - Cloudflare
+
+  blacklist:
+    - Revature
+    - Outlier
+    - DataAnnotation
+
+notifications:
+  mode: digest  # Options: realtime or digest

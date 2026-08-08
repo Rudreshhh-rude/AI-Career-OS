@@ -1,0 +1,6 @@
+network:
+  timeout_seconds: 20
+  retries: 3
+  retry_backoff_min: 2
+  retry_backoff_max: 10
+  max_concurrent_sources: 5

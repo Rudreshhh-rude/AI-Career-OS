@@ -1,0 +1,43 @@
+startups:
+  - company: "Cursor"
+    board_type: "ashby"
+    board_slug: "cursor"
+  # - company: "Perplexity"
+  #   board_type: "greenhouse"
+  #   board_slug: "perplexity"  # BROKEN
+  # - company: "Harvey"
+  #   board_type: "lever"
+  #   board_slug: "harvey"      # BROKEN
+  # - company: "Glean"
+  #   board_type: "greenhouse"
+  #   board_slug: "glean"       # BROKEN
+  # - company: "Pydantic"
+  #   board_type: "ashby"
+  #   board_slug: "pydantic"    # BROKEN
+  - company: "Modal"
+    board_type: "ashby"
+    board_slug: "modal"
+  - company: "Baseten"
+    board_type: "ashby"
+    board_slug: "baseten"
+  - company: "Mistral"
+    board_type: "lever"
+    board_slug: "mistral"
+  - company: "Langchain"
+    board_type: "ashby"
+    board_slug: "langchain"
+  - company: "Vercel"
+    board_type: "greenhouse"
+    board_slug: "vercel"
+  # - company: "Razorpay"
+  #   board_type: "greenhouse"
+  #   board_slug: "razorpay"    # BROKEN
+  # - company: "BrowserStack"
+  #   board_type: "greenhouse"
+  #   board_slug: "browserstack" # BROKEN
+  # - company: "Zepto"
+  #   board_type: "ashby"
+  #   board_slug: "zepto"       # BROKEN
+  # - company: "Swiggy"
+  #   board_type: "lever"
+  #   board_slug: "swiggy"      # BROKEN

@@ -1,0 +1,19 @@
+lever:
+  - scaleai
+  - weightsandbiases
+  - pinecone
+  - together
+
+ashby:
+  - notion
+  - linear
+
+greenhouse:
+  - openai
+  - anthropic
+  - scaleai
+  - cohere
+  - huggingface
+
+yc:
+  top_count: 30

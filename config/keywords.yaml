@@ -1,0 +1,197 @@
+matching:
+
+  positive:
+
+    ai:
+      - artificial intelligence
+      - machine learning
+      - deep learning
+      - generative ai
+      - large language model
+      - neural network
+      - computer vision
+      - natural language processing
+      - nlp
+      - llm
+      - genai
+      - pytorch
+      - tensorflow
+      - transformers
+      - reinforcement learning
+      - diffusion model
+      - multimodal
+      - ai agent
+      - rag
+      - fine-tuning
+      - ai infrastructure
+      - mlops
+      - ml platform
+      - ai research
+      - ml research
+      - speech recognition
+      - audio ml
+      - foundation model
+      - ai
+      - ml
+
+    development:
+      - python
+      - backend
+      - software
+      - developer
+      - api
+      - fullstack
+      - full-stack
+      - full stack
+      - infrastructure
+      - platform engineering
+      - data engineering
+      - data science
+      - distributed systems
+      - cloud
+      - kubernetes
+      - docker
+      - sql
+      - database
+      - typescript
+      - javascript
+      - golang
+      - rust
+      - java
+      - scala
+      - spark
+      - kafka
+      - airflow
+      - dbt
+      - microservices
+      - devops
+      - ci/cd
+      - rest api
+      - graphql
+      - systems programming
+      - algorithms
+      - compiler
+      - developer tools
+      - developer experience
+      - dx
+      - linux
+
+    hardware_ece:
+      - embedded systems
+      - embedded software
+      - firmware
+      - electronics
+      - hardware engineering
+      - iot
+      - internet of things
+      - robotics
+      - fpga
+      - verilog
+      - systemverilog
+      - digital design
+      - vlsi
+      - dsp
+      - signal processing
+      - semiconductor
+      - computer architecture
+      - edge ai
+      - edge computing
+      - rtos
+      - real-time operating system
+      - microcontroller
+      - mcu
+      - arm
+      - pcb
+      - circuit design
+      - analog
+      - digital circuits
+      - asic
+      - soc
+      - wireless
+      - bluetooth
+      - embedded linux
+      - bare metal
+      - c programming
+      - c++ embedded
+      - motor control
+      - power electronics
+
+    research:
+      - research intern
+      - research internship
+      - research assistant
+      - research engineer
+      - research scientist
+      - ai research
+      - ml research
+      - nlp research
+      - computer vision research
+      - applied research
+      - applied scientist
+      - research lab
+      - university research
+      - lab research
+      - phd research
+      - postdoc
+      - research fellowship
+
+    fresher:
+      - intern
+      - internship
+      - summer intern
+      - summer internship
+      - student intern
+      - student developer
+      - co-op
+      - graduate
+      - junior
+      - entry level
+      - entry-level
+      - new grad
+      - new graduate
+      - 2025 grad
+      - 2026 grad
+      - 2027 grad
+      - 2028 grad
+      - early career
+      - early talent
+      - campus hire
+      - fresher
+      - trainee
+      - apprentice
+      - associate engineer
+
+
+  negative:
+
+    senior:
+      - senior
+      - staff
+      - principal
+      - lead
+      - architect
+      - manager
+      - director
+      - head of
+      - vp
+      - vice president
+      - chief
+      - cto
+      - ceo
+      - coo
+
+    non_technical:
+      - sales
+      - account executive
+      - recruiter
+      - customer success
+      - customer support
+      - marketing
+      - human resources
+      - talent acquisition
+      - finance
+      - legal
+      - operations manager
+      - business development
+      - product manager
+      - program manager

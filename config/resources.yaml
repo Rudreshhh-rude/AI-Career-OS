@@ -1,0 +1,31 @@
+Docker:
+  - "Official Docs: https://docs.docker.com/"
+  - "Roadmap.sh: https://roadmap.sh/docker"
+
+PyTorch:
+  - "Official Tutorials: https://pytorch.org/tutorials/"
+  - "Deep Learning with PyTorch (Book)"
+
+TensorFlow:
+  - "Official Tutorials: https://www.tensorflow.org/tutorials"
+
+AWS:
+  - "AWS Skill Builder: https://explore.skillbuilder.aws/"
+
+Kubernetes:
+  - "Kubernetes Basics: https://kubernetes.io/docs/tutorials/kubernetes-basics/"
+  - "Roadmap.sh: https://roadmap.sh/kubernetes"
+
+React:
+  - "React.dev: https://react.dev/learn"
+
+FastAPI:
+  - "FastAPI Tutorial: https://fastapi.tiangolo.com/tutorial/"
+
+LLMs:
+  - "Hugging Face NLP Course: https://huggingface.co/learn/nlp-course/chapter1/1"
+  - "Prompt Engineering Guide: https://www.promptingguide.ai/"
+
+System Design:
+  - "ByteByteGo: https://bytebytego.com/"
+  - "System Design Primer: https://github.com/donnemartin/system-design-primer"

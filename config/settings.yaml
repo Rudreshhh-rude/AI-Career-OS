@@ -1,0 +1,20 @@
+ai:
+  fallback_providers:
+  - groq
+  max_concurrent_ai_requests: 3
+  max_jobs_per_run: 25
+  max_requests_per_provider: 30
+  models:
+    gemini: gemini-2.5-flash
+    groq: llama-3.3-70b-versatile
+  primary_provider: gemini
+  provider_cooldown: 60
+cache:
+  company_cache_days: 30
+  job_archive_days: 30
+thresholds:
+  discord_min_match: 60
+  discord_min_priority: 70
+  priority_generation_min_score: 80
+  resume_generation_min_score: 90
+  rule_matcher_min_score: 2
