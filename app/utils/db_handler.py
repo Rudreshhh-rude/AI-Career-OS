@@ -153,17 +153,35 @@ def save_cached_company(company_name, data):
 from app.utils.text import normalize_company_name
 
 def remove_duplicates(jobs):
-    seen = set()
+    import urllib.parse
+    def clean_url(url: str) -> str:
+        if not url:
+            return ""
+        try:
+            parsed = urllib.parse.urlparse(url)
+            query = urllib.parse.parse_qsl(parsed.query)
+            clean_query = [(k, v) for k, v in query if not k.startswith("utm_") and k not in ("ref", "source", "gh_src", "gh_jid", "refId")]
+            parsed = parsed._replace(query=urllib.parse.urlencode(clean_query))
+            return urllib.parse.urlunparse(parsed)
+        except:
+            return url
+
+    seen_keys = set()
+    seen_urls = set()
     unique_jobs = []
 
     for job in jobs:
+        job.url = clean_url(job.url)
         key = (
             job.title.strip().lower(),
             normalize_company_name(job.company),
+            (job.location or "").strip().lower()
         )
 
-        if key not in seen:
-            seen.add(key)
+        if key not in seen_keys and job.url not in seen_urls:
+            seen_keys.add(key)
+            if job.url:
+                seen_urls.add(job.url)
             unique_jobs.append(job)
 
     return unique_jobs
@@ -175,19 +193,24 @@ def get_existing_keys():
 
     with get_connection() as conn:
         cursor = conn.cursor()
-        # Exclude 'pending' jobs — they may be failed jobs reset for retry.
-        # Only treat jobs with a terminal ai_analysis_status as already processed.
         cursor.execute("""
-            SELECT LOWER(TRIM(title)), company FROM jobs
-            WHERE ai_analysis_status != 'pending'
+            SELECT LOWER(TRIM(title)), company, LOWER(TRIM(COALESCE(location, ''))) FROM jobs
         """)
         rows = cursor.fetchall()
 
-    return set((row[0], normalize_company_name(row[1])) for row in rows)
+    return set((row[0], normalize_company_name(row[1]), row[2]) for row in rows)
 
+def get_existing_urls():
+    if not DB_FILE.exists():
+        return set()
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT url FROM jobs WHERE url IS NOT NULL AND url != ''")
+        return set(row[0] for row in cursor.fetchall())
 
 def get_new_jobs(jobs):
-    existing = get_existing_keys()
+    existing_keys = get_existing_keys()
+    existing_urls = get_existing_urls()
 
     new_jobs = []
 
@@ -195,9 +218,10 @@ def get_new_jobs(jobs):
         key = (
             job.title.strip().lower(),
             normalize_company_name(job.company),
+            (job.location or "").strip().lower()
         )
 
-        if key not in existing:
+        if key not in existing_keys and job.url not in existing_urls:
             new_jobs.append(job)
 
     return new_jobs
@@ -212,7 +236,7 @@ def get_pending_jobs():
                match_score, eligible_2028, fresher_friendly, should_apply,
                required_skills, preferred_skills, missing_skills,
                ai_reason, ai_provider, ai_analysis_status, id,
-               india_eligible, location_type, work_mode, job_category
+               india_eligible, location_type, work_mode, job_category, created_at
         FROM jobs
         WHERE ai_analysis_status = 'pending'
     """
@@ -249,6 +273,7 @@ def get_pending_jobs():
         job.location_type = row[21]
         job.work_mode = row[22]
         job.job_category = row[23]
+        job.created_at = row[24]
         
         pending_jobs.append(job)
         
@@ -421,6 +446,19 @@ def get_recent_passed_jobs(hours=24):
     query = """
         SELECT * FROM jobs 
         WHERE recommendation_tier IN ('Strong', 'Good', 'Possible') AND created_at >= datetime('now', '-{} hours')
+        ORDER BY priority_score DESC, created_at DESC
+    """.format(int(hours))
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(query)
+        columns = [column[0] for column in cursor.description]
+        return [dict(zip(columns, row)) for row in cursor.fetchall()]
+
+def get_recent_relevant_jobs(hours=24):
+    """Return all jobs that were fetched recently and saved as relevant (passed pre-AI filter)."""
+    query = """
+        SELECT * FROM jobs 
+        WHERE created_at >= datetime('now', '-{} hours')
         ORDER BY priority_score DESC, created_at DESC
     """.format(int(hours))
     with get_connection() as conn:

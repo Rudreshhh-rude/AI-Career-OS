@@ -42,6 +42,7 @@ class Job:
     pre_ai_rank: int = 0
     ai_analysis_status: str = "pending"
     ai_provider: str = ""
+    created_at: str = ""
 
     def is_relevant(self):
 

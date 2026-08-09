@@ -8,13 +8,79 @@ keywords = config.load(
 
 class JobScorer:
 
+    def classify_location(self, location: str, full_text: str):
+        loc = (location or "").lower()
+        full_text = full_text.lower()
+        
+        is_remote = bool(re.search(r"\bremote\b|\bwork from anywhere\b|\bwork from home\b", loc + " " + full_text))
+        work_mode = "Remote" if is_remote else ("Hybrid" if "hybrid" in loc else "On-site" if loc else "Unknown")
+        
+        # India detection
+        is_india = bool(re.search(r"\bindia\b|\bbengaluru\b|\bbangalore\b|\bhyderabad\b|\bmumbai\b|\bpune\b|\bnoida\b|\bgurgaon\b|\bchennai\b|\bkolkata\b|\bdelhi\b", loc))
+        
+        if is_india:
+            loc_type = "Remote-India" if is_remote else "India"
+        else:
+            # Check US
+            is_us = bool(re.search(r"\bunited states\b|\bus\b|\busa\b|\bsan francisco\b|\bnew york\b|\bcalifornia\b|\bseattle\b|\baustin\b|\bboston\b", loc))
+            # Check Europe
+            is_eu = bool(re.search(r"\beurope\b|\buk\b|\bunited kingdom\b|\blondon\b|\bgermany\b|\bberlin\b|\bfrance\b|\bparis\b|\bireland\b|\bdublin\b", loc))
+            
+            if not loc and not is_remote:
+                loc_type = "Unknown"
+            elif is_remote and (not is_us and not is_eu and ("worldwide" in full_text or "anywhere" in loc or "remote-global" in loc)):
+                loc_type = "Remote-Global"
+            elif is_us:
+                loc_type = "US"
+            elif is_eu:
+                loc_type = "Europe"
+            else:
+                loc_type = "Other"
+                if not loc:
+                    loc_type = "Unknown"
+            
+        india_eligible = loc_type in ["India", "Remote-India", "Remote-Global"]
+        return loc_type, work_mode, india_eligible
+
+    def classify_category(self, title_lower: str, text: str, is_startup: bool):
+        categories = []
+        
+        # AI/ML
+        if bool(re.search(r"\bai\b|\bml\b|\bmachine learning\b|\bgenai\b|\bgenerative ai\b|\bllm\b|\bcomputer vision\b|\bnlp\b|\bdata scientist\b", title_lower)):
+            categories.append("AI/ML")
+            
+        # SWE
+        if bool(re.search(r"\bsoftware\b|\bbackend\b|\bfrontend\b|\bfull stack\b|\bfull-stack\b|\bdeveloper\b|\bsre\b|\bdevops\b|\bdata engineer\b", title_lower)):
+            categories.append("SWE")
+            
+        # Research
+        if bool(re.search(r"\bresearch\b|\bapplied scientist\b", title_lower)):
+            categories.append("Research")
+            
+        # Embedded/ECE
+        if bool(re.search(r"\bembedded\b|\bfirmware\b|\belectronics\b|\bhardware\b|\biot\b|\brobotics\b|\bedge ai\b|\bfpga\b|\bvlsi\b|\bece\b|\bsemiconductor\b", title_lower + " " + text)):
+            categories.append("Embedded/ECE")
+            
+        # Internship
+        if bool(re.search(r"\bintern(ship)?\b", title_lower)):
+            categories.append("Internship")
+            
+        # New Grad
+        if bool(re.search(r"\bnew grad(uate)?\b|\bgraduate engineer\b|\bfresher\b", title_lower + " " + text)):
+            categories.append("New Grad")
+            
+        if is_startup:
+            categories.append("Startup")
+            
+        return ", ".join(categories) if categories else "Unknown"
+
     def detect_experience(self, text: str):
         text = text.lower()
         
         # Avoid penalizing explicitly academic experience
         if re.search(r"professional experience is not required", text):
             return 0, "academic", "professional experience is not required"
-        if re.search(r"(?:academic|project|coursework).*experience.*?accepted", text) or re.search(r"academic or project experience is acceptable", text):
+        if re.search(r"(?:academic|project|coursework)\s+(?:experience\s+)?(?:is\s+)?(?:acceptable|accepted)", text) or re.search(r"academic or project experience is acceptable", text):
             return 0, "academic", "academic experience accepted"
 
         # Look for various experience phrases
@@ -24,7 +90,9 @@ class JobScorer:
             r"(?:minimum|at least)?\s*(\d+)(?:\+|-(\d+))?\s*years?\s+in\s+a\s+relevant\s+field",
             r"(?:minimum|at least)\s*(\d+)(?:\+|-(\d+))?\s*years?",
             r"(\d+)(?:\+|-(\d+))?\s*years?\s+building",
-            r"(\d+)\s*-\s*(\d+)\s*years?(?:\s+of)?\s+experience"
+            r"(\d+)\s*-\s*(\d+)\s*years?(?:\s+of)?\s+experience",
+            r"\(?\b(\d+)\s*(?:-|to)\s*(\d+)\s*years?\b\)?", # Matches "(3-5 years)"
+            r"\b(\d+)\+?\s*years\s+of\b"
         ]
         
         years_req = -1
@@ -175,7 +243,7 @@ class JobScorer:
         text = (title_lower + " " + desc_lower)
         
         # ── 1. Negative Signals (Senior/Lead/Manager/Non-Tech) — Title only ──
-        neg_exp_title = ["senior", "lead", "staff", "principal", "manager", "director", "head of", "vp", "vice president", "chief", "manager,"]
+        neg_exp_title = ["sr", "sr.", "senior", "lead", "staff", "principal", "manager", "director", "head of", "vp", "vice president", "chief", "manager,"]
         title_penalty = 0
         for word in neg_exp_title:
             if re.search(rf"\b{re.escape(word)}\b", title_lower):
@@ -200,6 +268,12 @@ class JobScorer:
 
         # ── 2. Robust Experience Detection & Penalties ──
         years_req, req_type, exp_evidence = self.detect_experience(title_lower + " " + desc_lower)
+        
+        # Check if title has explicit experience like (3-5 years) to ensure it gets caught
+        for match in re.finditer(r"\(?\b(\d+)\s*(?:-|to)\s*(\d+)\s*years?\b\)?", title_lower):
+            years_req = max(years_req, int(match.group(1)))
+            req_type = "required"
+
         exp_penalty = 0
         
         if req_type == "required":
@@ -223,6 +297,13 @@ class JobScorer:
 
         pre_ai_rank += exp_penalty
         job.score_breakdown["exp_penalty"] = exp_penalty
+
+        # ── 2.5. PhD Penalty ──
+        phd_penalty = 0
+        if re.search(r"\bphd\b|\bpostdoc\b|\bpost-doc\b", text):
+            phd_penalty = -100
+        pre_ai_rank += phd_penalty
+        job.score_breakdown["phd_penalty"] = phd_penalty
 
         # ── 3. Explicit Early-Career Signals (Internship/Fresher Priority) ──
         early_career_bonus = 0
@@ -298,6 +379,7 @@ class JobScorer:
 
         # ── 6. India / Remote Alignment ──
         location_bonus = 0
+        loc_lower = (job.location or "").lower()
         if re.search(r"\bindia\b", text):
             location_bonus += 15
         elif re.search(r"\bremote\b", text):
@@ -307,6 +389,22 @@ class JobScorer:
         
         pre_ai_rank += location_bonus
         job.score_breakdown["location_bonus"] = location_bonus
+
+        # ── 6.5. Foreign Location Penalty ──
+        foreign_penalty = 0
+        if loc_lower:
+            is_india_or_remote = bool(re.search(r"\bindia\b|\bbengaluru\b|\bbangalore\b|\bhyderabad\b|\bmumbai\b|\bpune\b|\bnoida\b|\bgurgaon\b|\bchennai\b|\bkolkata\b|\bdelhi\b|\bremote\b", loc_lower))
+            if not is_india_or_remote:
+                foreign_keywords = [
+                    "united states", "us", "usa", "uk", "united kingdom", "london", "australia", "sydney", 
+                    "canada", "toronto", "vancouver", "germany", "berlin", "japan", "tokyo", "singapore",
+                    "europe", "dublin", "ireland", "paris", "france", "san francisco", "new york", "california", "seattle", "washington", "boston", "austin"
+                ]
+                # Match \bus\b safely to avoid matching "plus" etc.
+                if any(re.search(rf"\b{re.escape(f)}\b", loc_lower) for f in foreign_keywords):
+                    foreign_penalty = -100
+        pre_ai_rank += foreign_penalty
+        job.score_breakdown["foreign_penalty"] = foreign_penalty
 
         # ── 7. Company Tier Tie-Breaker ──
         tier_bonus = 0
@@ -330,4 +428,12 @@ class JobScorer:
             pre_ai_rank += 5
 
         job.pre_ai_rank = pre_ai_rank
+        
+        # ── 9. Pre-AI Classification (Location & Category) ──
+        loc_type, work_mode, india_eligible = self.classify_location(job.location, text)
+        job.location_type = loc_type
+        job.work_mode = work_mode
+        job.india_eligible = india_eligible
+        job.job_category = self.classify_category(title_lower, desc_lower, getattr(job, 'is_startup', False))
+        
         return job

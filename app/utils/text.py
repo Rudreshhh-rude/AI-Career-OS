@@ -1,5 +1,7 @@
 import re
+import functools
 
+@functools.lru_cache(maxsize=1024)
 def normalize_company_name(name: str) -> str:
     """
     Normalizes a company name into a standard slug.

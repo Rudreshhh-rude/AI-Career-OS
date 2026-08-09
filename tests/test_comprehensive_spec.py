@@ -341,8 +341,11 @@ def test_deduplication():
     from app.utils.db_handler import remove_duplicates
     
     job1 = make_job(title="Software Intern", company="ACME Corp")
+    job1.url = "https://example.com/job/1"
     job2 = make_job(title="Software Intern", company="ACME Corp")  # duplicate
+    job2.url = "https://example.com/job/2"
     job3 = make_job(title="ML Intern", company="ACME Corp")
+    job3.url = "https://example.com/job/3"
     
     unique = remove_duplicates([job1, job2, job3])
     assert len(unique) == 2, f"Expected 2 unique jobs, got {len(unique)}"
@@ -585,8 +588,8 @@ def test_backlog_jobs_saved_as_pending():
     assert backlog_job.ai_analysis_status == "pending"
 
 
-def test_existing_keys_exclude_pending():
-    """get_existing_keys must exclude pending jobs so backlog can be re-processed."""
+def test_existing_keys_include_pending():
+    """get_existing_keys must include pending jobs to avoid infinitely adding duplicates to the backlog."""
     from app.utils.db_handler import get_existing_keys
     # This is a DB integration test — just verify the function exists and is callable
     keys = get_existing_keys()

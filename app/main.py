@@ -109,6 +109,9 @@ async def run_pipeline():
         # Filter invalid descriptions
         enriched_new_jobs = [j for j in enriched_new_jobs if j.description and j.description != "INVALID_DESCRIPTION"]
         
+        # PRE-AI SCORING & CLASSIFICATION
+        enriched_new_jobs = [scorer.score(job) for job in enriched_new_jobs]
+        
         # 6a. DISCOVERY PERSISTENCE (Discovery-First Architecture)
         if enriched_new_jobs:
             for j in enriched_new_jobs:
@@ -132,19 +135,18 @@ async def run_pipeline():
 
         # Calculate metrics early so we always report them even if AI exits
         from app.notifier import notify_daily_discovery_report
-        india_count = len([j for j in unique_jobs if getattr(j, 'india_eligible', False)])
-        remote_india_count = len([j for j in unique_jobs if getattr(j, 'india_eligible', False) and 'remote' in getattr(j, 'location_type', '').lower()])
-        remote_global = len([j for j in unique_jobs if not getattr(j, 'india_eligible', False) and 'remote' in getattr(j, 'location_type', '').lower()])
-        us_count = len([j for j in unique_jobs if 'us ' in getattr(j, 'location_type', '').lower() or 'usa' in getattr(j, 'location_type', '').lower() or 'united states' in getattr(j, 'location_type', '').lower()])
-        europe_count = len([j for j in unique_jobs if 'eu ' in getattr(j, 'location_type', '').lower() or 'europe' in getattr(j, 'location_type', '').lower() or 'uk' in getattr(j, 'location_type', '').lower()])
-        other_foreign = len(unique_jobs) - india_count - remote_global - us_count - europe_count
-        if other_foreign < 0: other_foreign = 0
+        india_count = len([j for j in enriched_new_jobs if getattr(j, 'india_eligible', False)])
+        remote_india_count = len([j for j in enriched_new_jobs if getattr(j, 'location_type', '') == 'Remote-India'])
+        remote_global = len([j for j in enriched_new_jobs if getattr(j, 'location_type', '') == 'Remote-Global'])
+        us_count = len([j for j in enriched_new_jobs if getattr(j, 'location_type', '') == 'US'])
+        europe_count = len([j for j in enriched_new_jobs if getattr(j, 'location_type', '') == 'Europe'])
+        other_foreign = len([j for j in enriched_new_jobs if getattr(j, 'location_type', '') == 'Other'])
 
-        ai_ml_count = len([j for j in unique_jobs if 'ai' in getattr(j, 'job_category', '').lower() or 'ml' in getattr(j, 'job_category', '').lower()])
-        swe_count = len([j for j in unique_jobs if 'software' in getattr(j, 'job_category', '').lower()])
-        research_count = len([j for j in unique_jobs if 'research' in getattr(j, 'job_category', '').lower()])
-        embedded_count = len([j for j in unique_jobs if 'hardware' in getattr(j, 'job_category', '').lower() or 'embedded' in getattr(j, 'job_category', '').lower()])
-        internship_count = len([j for j in unique_jobs if 'intern' in getattr(j, 'job_category', '').lower() or getattr(j, 'fresher_friendly', False)])
+        ai_ml_count = len([j for j in enriched_new_jobs if 'AI/ML' in getattr(j, 'job_category', '')])
+        swe_count = len([j for j in enriched_new_jobs if 'SWE' in getattr(j, 'job_category', '')])
+        research_count = len([j for j in enriched_new_jobs if 'Research' in getattr(j, 'job_category', '')])
+        embedded_count = len([j for j in enriched_new_jobs if 'Embedded/ECE' in getattr(j, 'job_category', '')])
+        internship_count = len([j for j in enriched_new_jobs if 'Internship' in getattr(j, 'job_category', '')])
 
         ai_success_jobs = []
         final_jobs = []
@@ -156,21 +158,46 @@ async def run_pipeline():
         max_jobs = settings_data.get("ai", {}).get("max_jobs_per_run", 25)
 
         if all_pending_jobs:
+            from datetime import datetime, timedelta
+            
             scored_jobs = [scorer.score(job) for job in all_pending_jobs]
-            scored_jobs.sort(key=lambda x: getattr(x, 'pre_ai_rank', 0), reverse=True)
+            
+            now = datetime.utcnow()
+            recent_jobs = []
+            older_jobs = []
+            
+            for job in scored_jobs:
+                if job.created_at:
+                    try:
+                        job_time = datetime.strptime(job.created_at, "%Y-%m-%d %H:%M:%S")
+                        if now - job_time <= timedelta(hours=24):
+                            recent_jobs.append(job)
+                        else:
+                            older_jobs.append(job)
+                    except Exception:
+                        older_jobs.append(job)
+                else:
+                    older_jobs.append(job)
+                    
+            recent_jobs.sort(key=lambda x: getattr(x, 'pre_ai_rank', 0), reverse=True)
+            older_jobs.sort(key=lambda x: getattr(x, 'pre_ai_rank', 0), reverse=True)
+            
+            combined_jobs = recent_jobs + older_jobs
 
             logger.info("="*30)
-            logger.info("PRE-AI TOP CANDIDATES")
+            logger.info(f"PRE-AI TOP CANDIDATES (FRESH-FIRST)")
+            logger.info(f"Recent: {len(recent_jobs)}, Older: {len(older_jobs)}")
             logger.info("="*30)
-            for i, job in enumerate(scored_jobs[:30], 1):
+            for i, job in enumerate(combined_jobs[:30], 1):
                 title = (job.title[:25] + '...') if len(job.title) > 25 else job.title
                 company = (job.company[:12] + '...') if len(job.company) > 15 else job.company
                 rank = getattr(job, 'pre_ai_rank', 0)
-                logger.info(f"{i}. {title:<25} {company:<15} Rank: {rank}")
+                fresh = "[NEW]" if job in recent_jobs else "[OLD]"
+                logger.info(f"{i}. {fresh} {title:<25} {company:<15} Rank: {rank}")
             logger.info("="*30)
 
-            top_jobs = scored_jobs[:max_jobs]
-            backlog_jobs = scored_jobs[max_jobs:]
+            top_jobs = combined_jobs[:max_jobs]
+            backlog_jobs = combined_jobs[max_jobs:]
             
             analyzed_jobs = []
             

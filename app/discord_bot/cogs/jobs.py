@@ -42,20 +42,34 @@ class JobActionsView(discord.ui.View):
             await interaction.response.send_message("❌ Failed to update status.", ephemeral=True)
 
 def create_job_embed(job: dict) -> discord.Embed:
-    tier = job.get('recommendation_tier', 'Unknown')
-    emoji = TIER_EMOJI.get(tier, "⚪")
-    color = TIER_COLOR.get(tier, discord.Color.blurple())
+    ai_status = job.get('ai_analysis_status', 'pending')
     
+    if ai_status == 'pending':
+        tier = "Pending AI"
+        emoji = "⏳"
+        color = discord.Color.light_gray()
+    elif ai_status == 'success':
+        tier = job.get('recommendation_tier', 'Unknown')
+        emoji = TIER_EMOJI.get(tier, "⚪")
+        color = TIER_COLOR.get(tier, discord.Color.blurple())
+    else:
+        tier = f"AI {ai_status.capitalize()}"
+        emoji = "⚠️"
+        color = discord.Color.orange()
+        
     embed = discord.Embed(
         title=f"{emoji} {job['title']} @ {job['company']}",
         url=job['url'],
         color=color
     )
     embed.add_field(name="ID", value=str(job['id']), inline=True)
-    embed.add_field(name="Tier", value=tier, inline=True)
-    embed.add_field(name="Match Score", value=f"{job.get('match_score', 0)}/100", inline=True)
-    embed.add_field(name="Priority Score", value=f"{job.get('priority_score', 0)}/100", inline=True)
-    embed.add_field(name="2028 Eligible", value="Yes" if job.get('eligible_2028') else "No", inline=True)
+    embed.add_field(name="AI Tier", value=tier, inline=True)
+    embed.add_field(name="Pre-AI Score", value=str(job.get('pre_ai_rank', 0)), inline=True)
+    
+    if ai_status == 'success':
+        embed.add_field(name="Match Score", value=f"{job.get('match_score', 0)}/100", inline=True)
+        embed.add_field(name="Priority Score", value=f"{job.get('priority_score', 0)}/100", inline=True)
+        
     embed.add_field(name="India Eligible", value="🇮🇳 Yes" if job.get('india_eligible') else "No", inline=True)
     
     loc_type = job.get('location_type', 'Unknown')
@@ -64,59 +78,72 @@ def create_job_embed(job: dict) -> discord.Embed:
     embed.add_field(name="Work Mode", value=work_mode, inline=True)
     embed.add_field(name="Category", value=job.get('job_category', 'Unknown'), inline=True)
     
-    missing = job.get('missing_skills')
-    if missing and missing != "[]":
-        try:
-            missing_list = json.loads(missing)
-            if missing_list:
-                embed.add_field(name="Missing Skills", value=", ".join(missing_list[:6]), inline=False)
-        except:
-            pass
-            
-    reason = job.get('ai_reason')
-    if reason:
-        embed.add_field(name="AI Analysis", value=reason[:400], inline=False)
+    if ai_status == 'success':
+        missing = job.get('missing_skills')
+        if missing and missing != "[]":
+            try:
+                missing_list = json.loads(missing)
+                if missing_list:
+                    embed.add_field(name="Missing Skills", value=", ".join(missing_list[:6]), inline=False)
+            except:
+                pass
+                
+        reason = job.get('ai_reason')
+        if reason:
+            embed.add_field(name="AI Analysis", value=reason[:400], inline=False)
+    else:
+        embed.add_field(name="AI Analysis", value="*Not yet analyzed*", inline=False)
+        
     return embed
 
 class JobsCog(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
 
-    @app_commands.command(name="jobs-today", description="Show today's AI-analyzed jobs grouped by tier (Strong/Good/Possible)")
-    @app_commands.choices(tier=[
-        app_commands.Choice(name="All tiers", value="all"),
-        app_commands.Choice(name="Strong only", value="Strong"),
-        app_commands.Choice(name="Good only", value="Good"),
-        app_commands.Choice(name="Possible only", value="Possible"),
+    @app_commands.command(name="jobs-today", description="Show today's discovered jobs (AI analysis optional)")
+    @app_commands.choices(filter_by=[
+        app_commands.Choice(name="All new jobs", value="all"),
+        app_commands.Choice(name="AI Strong only", value="Strong"),
+        app_commands.Choice(name="AI Good only", value="Good"),
+        app_commands.Choice(name="AI Possible only", value="Possible"),
+        app_commands.Choice(name="Pending AI only", value="pending"),
     ])
     @is_authorized()
-    async def jobs_today(self, interaction: discord.Interaction, tier: app_commands.Choice[str] = None):
-        jobs = get_recent_passed_jobs(hours=24)
+    async def jobs_today(self, interaction: discord.Interaction, filter_by: app_commands.Choice[str] = None):
+        from app.utils.db_handler import get_recent_relevant_jobs
+        jobs = get_recent_relevant_jobs(hours=24)
         if not jobs:
             await interaction.response.send_message("No qualifying jobs found in the last 24 hours.")
             return
 
-        # Filter by tier if specified
-        tier_value = tier.value if tier else "all"
-        if tier_value != "all":
-            jobs = [j for j in jobs if j.get('recommendation_tier') == tier_value]
-            if not jobs:
-                await interaction.response.send_message(f"No {tier_value} jobs found in the last 24 hours.")
-                return
+        # Filter if specified
+        filter_val = filter_by.value if filter_by else "all"
+        if filter_val == "pending":
+            jobs = [j for j in jobs if j.get('ai_analysis_status', 'pending') == 'pending']
+        elif filter_val != "all":
+            jobs = [j for j in jobs if j.get('recommendation_tier') == filter_val and j.get('ai_analysis_status') == 'success']
 
-        # Group by tier for display
-        strong = [j for j in jobs if j.get('recommendation_tier') == 'Strong']
-        good = [j for j in jobs if j.get('recommendation_tier') == 'Good']
-        possible = [j for j in jobs if j.get('recommendation_tier') == 'Possible']
+        if not jobs:
+            await interaction.response.send_message(f"No jobs found matching filter '{filter_val}' in the last 24 hours.")
+            return
+
+        # Group for summary
+        strong = [j for j in jobs if j.get('recommendation_tier') == 'Strong' and j.get('ai_analysis_status') == 'success']
+        good = [j for j in jobs if j.get('recommendation_tier') == 'Good' and j.get('ai_analysis_status') == 'success']
+        possible = [j for j in jobs if j.get('recommendation_tier') == 'Possible' and j.get('ai_analysis_status') == 'success']
+        pending = [j for j in jobs if j.get('ai_analysis_status', 'pending') == 'pending']
 
         summary = f"**Today's Opportunities** ({len(jobs)} total)\n"
-        summary += f"🟢 Strong: {len(strong)} | 🔵 Good: {len(good)} | 🟡 Possible: {len(possible)}\n"
+        summary += f"🟢 Strong: {len(strong)} | 🔵 Good: {len(good)} | 🟡 Possible: {len(possible)} | ⏳ Pending AI: {len(pending)}\n"
         await interaction.response.send_message(summary)
 
-        # Show top jobs — prioritize by priority_score, then by tier
-        top_jobs = (sorted(strong, key=lambda x: x.get('priority_score', 0), reverse=True)[:3] +
-                    sorted(good, key=lambda x: x.get('priority_score', 0), reverse=True)[:3] +
-                    sorted(possible, key=lambda x: x.get('priority_score', 0), reverse=True)[:2])
+        # Show top jobs — prioritize by pre_ai_rank if pending, else priority_score
+        def sort_key(j):
+            if j.get('ai_analysis_status') == 'success':
+                return (1, j.get('priority_score', 0))
+            return (0, j.get('pre_ai_rank', 0))
+            
+        top_jobs = sorted(jobs, key=sort_key, reverse=True)
 
         for job in top_jobs[:8]:
             embed = create_job_embed(job)
@@ -149,54 +176,29 @@ class JobsCog(commands.Cog):
                 cursor.execute("""
                     SELECT * FROM jobs 
                     WHERE india_eligible = 1 
-                    AND recommendation_tier IN ('Strong', 'Good', 'Possible')
                     ORDER BY priority_score DESC, created_at DESC LIMIT 20
                 """)
             elif cat == "remote":
                 cursor.execute("""
                     SELECT * FROM jobs 
                     WHERE (location_type LIKE '%Remote%' OR work_mode = 'Remote')
-                    AND recommendation_tier IN ('Strong', 'Good', 'Possible')
                     ORDER BY priority_score DESC, created_at DESC LIMIT 20
                 """)
-            elif cat == "startup":
-                cursor.execute("""
-                    SELECT * FROM jobs 
-                    WHERE recommendation_tier IN ('Strong', 'Good', 'Possible')
-                    ORDER BY priority_score DESC, created_at DESC LIMIT 100
-                """)
-                # Filter startups post-query (is_startup not in DB directly, use source/category)
-                columns = [col[0] for col in cursor.description]
-                all_jobs = [dict(zip(columns, row)) for row in cursor.fetchall()]
-                jobs = [j for j in all_jobs if 'startup' in (j.get('job_category') or '').lower() or 'yc' in (j.get('source') or '').lower()][:20]
-                if not jobs:
-                    await interaction.response.send_message(f"No startup jobs found.")
-                    return
-                embed = discord.Embed(title=f"🚀 Startup Jobs", color=discord.Color.purple())
-                for job in jobs[:10]:
-                    tier_e = TIER_EMOJI.get(job.get('recommendation_tier', ''), '⚪')
-                    embed.add_field(
-                        name=f"{tier_e} {job['title']} @ {job['company']}",
-                        value=f"ID: `{job['id']}` | Match: {job.get('match_score',0)} | [Apply]({job['url']})",
-                        inline=False
-                    )
-                await interaction.response.send_message(embed=embed)
-                return
             else:
                 # Category-based filter
                 cat_map = {
-                    "internship": "%intern%",
-                    "ai_ml": "%ai%",
-                    "software": "%software%",
-                    "research": "%research%",
-                    "hardware": "%hardware%",
-                    "new_grad": "%new_grad%",
+                    "internship": "%Internship%",
+                    "ai_ml": "%AI/ML%",
+                    "software": "%SWE%",
+                    "research": "%Research%",
+                    "hardware": "%Embedded/ECE%",
+                    "new_grad": "%New Grad%",
+                    "startup": "%Startup%"
                 }
                 pattern = cat_map.get(cat, f"%{cat}%")
                 cursor.execute("""
                     SELECT * FROM jobs 
                     WHERE job_category LIKE ?
-                    AND recommendation_tier IN ('Strong', 'Good', 'Possible')
                     ORDER BY priority_score DESC, created_at DESC LIMIT 20
                 """, (pattern,))
             
@@ -221,6 +223,7 @@ class JobsCog(commands.Cog):
         for job in jobs[:5]:
             embed = create_job_embed(job)
             view = JobActionsView(job['id'], job['url'])
+            await interaction.followup.send(embed=embed, view=view)
             await interaction.followup.send(embed=embed, view=view)
 
     @app_commands.command(name="jobs-startups", description="View highly relevant startup jobs")

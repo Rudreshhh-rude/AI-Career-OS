@@ -1,19 +1,44 @@
 lever:
-  - scaleai
-  - weightsandbiases
-  - pinecone
-  - together
+  - paytm
+  - meesho
+  - cred
+  - mindtickle
+  - shieldai
 
 ashby:
   - notion
   - linear
+  - snowflake
+  - openai
+  - cerebras
+  - skydio
+  - plaid
 
 greenhouse:
-  - openai
+  - phonepe
+  - databricks
+  - mongodb
+  - postman
+  - zscaler
+  - gitlab
+  - twilio
+  - coinbase
+  - reddit
+  - stripe
+  - okta
+  - pinterest
+  - instacart
+  - purestorage
   - anthropic
-  - scaleai
-  - cohere
-  - huggingface
+  - graphcore
+  - dropbox
+  - rubrik
+  - inmobi
+  - glance
+  - waymo
+  - zenoti
+  - groww
+  - vercel
 
 yc:
   top_count: 30
