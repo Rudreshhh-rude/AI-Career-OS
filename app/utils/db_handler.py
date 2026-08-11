@@ -57,9 +57,9 @@ def init_db():
         products TEXT,
         size TEXT,
         remote_policy TEXT,
-        tech_stack TEXT,
         summary TEXT,
-        last_updated DATETIME DEFAULT CURRENT_TIMESTAMP
+        last_updated DATETIME DEFAULT CURRENT_TIMESTAMP,
+        pre_ai_rank INTEGER DEFAULT 0
     );
     """
     followups_query = """
@@ -82,7 +82,8 @@ def init_db():
             ("location_type", "TEXT DEFAULT 'Unknown'"),
             ("work_mode", "TEXT DEFAULT 'Unknown'"),
             ("job_category", "TEXT DEFAULT 'Unknown'"),
-            ("url_status", "TEXT DEFAULT 'unchecked'")
+            ("url_status", "TEXT DEFAULT 'unchecked'"),
+            ("pre_ai_rank", "INTEGER DEFAULT 0")
         ]:
             try:
                 conn.execute(f"ALTER TABLE jobs ADD COLUMN {col} {col_def}")
@@ -150,22 +151,9 @@ def save_cached_company(company_name, data):
         ))
 
 
-from app.utils.text import normalize_company_name
+from app.utils.text import normalize_company_name, normalize_title, clean_url
 
 def remove_duplicates(jobs):
-    import urllib.parse
-    def clean_url(url: str) -> str:
-        if not url:
-            return ""
-        try:
-            parsed = urllib.parse.urlparse(url)
-            query = urllib.parse.parse_qsl(parsed.query)
-            clean_query = [(k, v) for k, v in query if not k.startswith("utm_") and k not in ("ref", "source", "gh_src", "gh_jid", "refId")]
-            parsed = parsed._replace(query=urllib.parse.urlencode(clean_query))
-            return urllib.parse.urlunparse(parsed)
-        except:
-            return url
-
     seen_keys = set()
     seen_urls = set()
     unique_jobs = []
@@ -173,12 +161,12 @@ def remove_duplicates(jobs):
     for job in jobs:
         job.url = clean_url(job.url)
         key = (
-            job.title.strip().lower(),
+            normalize_title(job.title),
             normalize_company_name(job.company),
             (job.location or "").strip().lower()
         )
 
-        if key not in seen_keys and job.url not in seen_urls:
+        if key not in seen_keys and (not job.url or job.url not in seen_urls):
             seen_keys.add(key)
             if job.url:
                 seen_urls.add(job.url)
@@ -194,11 +182,11 @@ def get_existing_keys():
     with get_connection() as conn:
         cursor = conn.cursor()
         cursor.execute("""
-            SELECT LOWER(TRIM(title)), company, LOWER(TRIM(COALESCE(location, ''))) FROM jobs
+            SELECT title, company, COALESCE(location, '') FROM jobs
         """)
         rows = cursor.fetchall()
 
-    return set((row[0], normalize_company_name(row[1]), row[2]) for row in rows)
+    return set((normalize_title(row[0]), normalize_company_name(row[1]), row[2].strip().lower()) for row in rows)
 
 def get_existing_urls():
     if not DB_FILE.exists():
@@ -206,7 +194,7 @@ def get_existing_urls():
     with get_connection() as conn:
         cursor = conn.cursor()
         cursor.execute("SELECT url FROM jobs WHERE url IS NOT NULL AND url != ''")
-        return set(row[0] for row in cursor.fetchall())
+        return set(clean_url(row[0]) for row in cursor.fetchall() if row[0])
 
 def get_new_jobs(jobs):
     existing_keys = get_existing_keys()
@@ -215,13 +203,14 @@ def get_new_jobs(jobs):
     new_jobs = []
 
     for job in jobs:
+        c_url = clean_url(job.url)
         key = (
-            job.title.strip().lower(),
+            normalize_title(job.title),
             normalize_company_name(job.company),
             (job.location or "").strip().lower()
         )
 
-        if key not in existing_keys and job.url not in existing_urls:
+        if key not in existing_keys and (not c_url or c_url not in existing_urls):
             new_jobs.append(job)
 
     return new_jobs
@@ -288,12 +277,12 @@ def save_jobs(jobs):
         title, company, location, url, source, description,
         quality_score, match_score, priority_score, eligible_2028, fresher_friendly, should_apply,
         required_skills, preferred_skills, missing_skills, ai_reason, ai_provider, ai_analysis_status,
-        recommendation_tier, india_eligible, location_type, work_mode, job_category, url_status
+        recommendation_tier, india_eligible, location_type, work_mode, job_category, url_status, pre_ai_rank
     ) VALUES (
         ?, ?, ?, ?, ?, ?,
         ?, ?, ?, ?, ?, ?,
         ?, ?, ?, ?, ?, ?,
-        ?, ?, ?, ?, ?, ?
+        ?, ?, ?, ?, ?, ?, ?
     )
     ON CONFLICT(url) DO UPDATE SET
         match_score       = excluded.match_score,
@@ -312,7 +301,8 @@ def save_jobs(jobs):
         location_type     = excluded.location_type,
         work_mode         = excluded.work_mode,
         job_category      = excluded.job_category,
-        url_status        = excluded.url_status
+        url_status        = excluded.url_status,
+        pre_ai_rank       = excluded.pre_ai_rank
     WHERE jobs.ai_analysis_status = 'pending'
     """
 
@@ -347,7 +337,8 @@ def save_jobs(jobs):
             getattr(job, "location_type", "Unknown"),
             getattr(job, "work_mode", "Unknown"),
             getattr(job, "job_category", "Unknown"),
-            getattr(job, "url_status", "unchecked")
+            getattr(job, "url_status", "unchecked"),
+            getattr(job, "pre_ai_rank", 0)
         ))
 
     with get_connection() as conn:
@@ -487,11 +478,7 @@ def retry_failed_jobs():
             match_score = 0,
             priority_score = 0,
             should_apply = 0,
-            recommendation_tier = 'Unknown',
-            india_eligible = 0,
-            location_type = 'Unknown',
-            work_mode = 'Unknown',
-            job_category = 'Unknown'
+            recommendation_tier = 'Unknown'
         WHERE status = 'New'
           AND ai_analysis_status IN ('failed', 'description_failed')
     """

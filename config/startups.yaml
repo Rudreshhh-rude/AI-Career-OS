@@ -20,9 +20,9 @@ startups:
   - company: "Baseten"
     board_type: "ashby"
     board_slug: "baseten"
-  - company: "Mistral"
-    board_type: "lever"
-    board_slug: "mistral"
+  # - company: "Mistral"
+  #   board_type: "lever"
+  #   board_slug: "mistral"    # BROKEN
   - company: "Langchain"
     board_type: "ashby"
     board_slug: "langchain"

@@ -18,15 +18,16 @@ class AssetGenerator:
         assets = {}
         resume_context = self.resume_mgr.get_full_context()
         
-        if "John Doe" in resume_context or "john.doe@example.com" in resume_context:
-            logger.warning("Placeholder 'John Doe' detected in resume. Skipping fake asset generation.")
-            assets["README"] = "# Action Required\nYour resume contains placeholder data ('John Doe'). Please update `config/resume.md` and `config/projects.md` with your real information before assets can be generated."
+        placeholders = ["John Doe", "john.doe@example.com", "Your Name", "example.com", "University of Technology"]
+        if any(p in resume_context for p in placeholders):
+            logger.warning("Placeholder profile detected in resume/projects. Skipping fake asset generation.")
+            assets["README"] = "# REAL PROFILE REQUIRED\nYour resume or projects files contain placeholder data. Please update `config/resume.md` and `config/projects.md` with your real information before assets can be generated."
             assets["placeholder_error"] = True
             return assets
             
         tier = getattr(job, "recommendation_tier", "Unknown")
         
-        if tier in ["Strong", "Good"]:
+        if tier in ["Strong", "Good", "Possible"]:
             from app.utils.text import sanitize_for_prompt
             safe_desc = sanitize_for_prompt(job.description)
             

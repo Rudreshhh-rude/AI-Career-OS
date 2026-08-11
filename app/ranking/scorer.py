@@ -45,28 +45,42 @@ class JobScorer:
     def classify_category(self, title_lower: str, text: str, is_startup: bool):
         categories = []
         
-        # AI/ML
-        if bool(re.search(r"\bai\b|\bml\b|\bmachine learning\b|\bgenai\b|\bgenerative ai\b|\bllm\b|\bcomputer vision\b|\bnlp\b|\bdata scientist\b", title_lower)):
+        # AI/ML - Exclude non-technical roles like Sales, Marketing, Account Executive, Business Development, Product Sales
+        aiml_match = bool(re.search(r"\bai\b|\bml\b|\bmachine learning\b|\bgenai\b|\bgenerative ai\b|\bllm\b|\bcomputer vision\b|\bnlp\b|\bdata scientist\b", title_lower))
+        sales_non_tech_match = bool(re.search(r"\b(account executive|sales|marketing|business development|bizdev|account manager|product sales|recruiter|recruiting|talent acquisition)\b", title_lower))
+        if aiml_match and not sales_non_tech_match:
             categories.append("AI/ML")
             
-        # SWE
-        if bool(re.search(r"\bsoftware\b|\bbackend\b|\bfrontend\b|\bfull stack\b|\bfull-stack\b|\bdeveloper\b|\bsre\b|\bdevops\b|\bdata engineer\b", title_lower)):
+        # SWE - Exclude DevRel/Advocate/Experience/Marketing
+        swe_match = bool(re.search(r"\bsoftware\b|\bbackend\b|\bfrontend\b|\bfull stack\b|\bfull-stack\b|\bdeveloper\b|\bsre\b|\bdevops\b|\bdata engineer\b", title_lower))
+        devrel_match = bool(re.search(r"\bdeveloper (relations|advocate|experience|marketing)\b", title_lower))
+        if swe_match and not devrel_match:
             categories.append("SWE")
             
         # Research
         if bool(re.search(r"\bresearch\b|\bapplied scientist\b", title_lower)):
             categories.append("Research")
             
-        # Embedded/ECE
-        if bool(re.search(r"\bembedded\b|\bfirmware\b|\belectronics\b|\bhardware\b|\biot\b|\brobotics\b|\bedge ai\b|\bfpga\b|\bvlsi\b|\bece\b|\bsemiconductor\b", title_lower + " " + text)):
+        # Embedded/ECE - Require genuine embedded/hardware signals in title or description
+        # Do not classify generic software/AI roles (e.g. Forward Deployed Engineer, Applied AI / Software Engineer, Applied AI) as Embedded/ECE
+        hw_title_match = bool(re.search(r"\b(embedded|firmware|hardware|ece|asic|fpga|rtl|vlsi|soc|circuit|board|microcontroller|pcb|rf|semiconductor|silicon|robotics|dsp|verilog|systemverilog|electronics|iot)\b", title_lower))
+        generic_sw_ai_title = bool(re.search(r"\b(software|applied ai|forward deployed|backend|frontend|full stack|web developer|data engineer|devops|sre)\b", title_lower))
+        hw_desc_match = bool(re.search(r"\b(embedded systems|embedded software|firmware engineer|firmware development|fpga engineer|verilog|systemverilog|microcontroller|pcb design|rtos|arm cortex|vlsi design|hardware engineer)\b", text))
+        if hw_title_match or (hw_desc_match and not generic_sw_ai_title):
             categories.append("Embedded/ECE")
             
         # Internship
-        if bool(re.search(r"\bintern(ship)?\b", title_lower)):
+        if bool(re.search(r"\bintern(ship)?\b|\bco-?op\b", title_lower)):
             categories.append("Internship")
             
         # New Grad
-        if bool(re.search(r"\bnew grad(uate)?\b|\bgraduate engineer\b|\bfresher\b", title_lower + " " + text)):
+        # Exclude management/senior titles, pure internships (unless title explicitly has 'new grad'), and explicit non-2028 graduation cohorts (e.g. 2027 start)
+        mgm_title = bool(re.search(r"\b(manager|management|director|vp|head|lead|principal|senior|sr\.?|chief)\b", title_lower))
+        pure_intern_title = bool(re.search(r"\bintern(ship)?\b|\bco-?op\b", title_lower)) and not bool(re.search(r"\bnew grad(uate)?\b", title_lower))
+        non_2028_year = bool(re.search(r"\b(class of 2025|class of 2026|class of 2027|2025 grad|2026 grad|2027 grad|2025 start|2026 start|2027 start|graduat(?:ing|e) in 2025|graduat(?:ing|e) in 2026|graduat(?:ing|e) in 2027)\b", title_lower + " " + text)) and not bool(re.search(r"\b2028\b", title_lower + " " + text))
+        new_grad_match = bool(re.search(r"\bnew grad(uate)?\b|\bgraduate engineer\b|\bfresher\b|\buniversity graduate\b|\bcollege graduate\b", title_lower + " " + text))
+
+        if new_grad_match and not mgm_title and not pure_intern_title and not non_2028_year:
             categories.append("New Grad")
             
         if is_startup:

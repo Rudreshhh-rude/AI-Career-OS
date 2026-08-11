@@ -193,8 +193,8 @@ def test_pending_backlog_selection():
         
         # Simulate returning 2 pending jobs
         mock_cursor.fetchall.return_value = [
-            ("Pending Job 1", "Company A", "Remote", "url1", "Desc", "ashby", 0, 0, "Unknown", 0, 1, 1, 1, "[]", "[]", "[]", "", "", "pending", 1, 1, "Remote", "Remote", "SWE"),
-            ("Pending Job 2", "Company B", "Remote", "url2", "Desc", "lever", 0, 0, "Unknown", 0, 1, 1, 1, "[]", "[]", "[]", "", "", "pending", 2, 0, "On-site", "In-person", "SWE")
+            ("Pending Job 1", "Company A", "Remote", "url1", "Desc", "ashby", 0, 0, "Unknown", 0, 1, 1, 1, "[]", "[]", "[]", "", "", "pending", 1, 1, "Remote", "Remote", "SWE", "2023-01-01T00:00:00Z"),
+            ("Pending Job 2", "Company B", "Remote", "url2", "Desc", "lever", 0, 0, "Unknown", 0, 1, 1, 1, "[]", "[]", "[]", "", "", "pending", 2, 0, "On-site", "In-person", "SWE", "2023-01-01T00:00:00Z")
         ]
         
         pending_jobs = get_pending_jobs()

@@ -22,6 +22,21 @@ def normalize_company_name(name: str) -> str:
     
     return name
 
+@functools.lru_cache(maxsize=1024)
+def normalize_title(title: str) -> str:
+    """
+    Normalizes a job title for robust semantic deduplication.
+    Lowercases, removes trailing punctuation/symbols (-, :, |, /), and collapses whitespace.
+    """
+    if not title:
+        return ""
+    title = title.lower()
+    # Strip leading/trailing non-alphanumeric chars (dashes, colons, pipes, slashes)
+    title = re.sub(r"^[^a-z0-9]+|[^a-z0-9]+$", "", title)
+    # Collapse multiple punctuation separators into a single clean space
+    title = re.sub(r"[\s\-_:|\/]+", " ", title).strip()
+    return title
+
 def sanitize_for_prompt(text: str) -> str:
     """Removes potential XML injection tags from untrusted user input."""
     if not text:
@@ -31,19 +46,21 @@ def sanitize_for_prompt(text: str) -> str:
     return text
 
 def clean_url(url: str) -> str:
-    """Removes tracking parameters and normalizes URLs."""
+    """Removes tracking parameters, trailing slashes, and normalizes URLs."""
     from urllib.parse import urlparse, urlunparse, parse_qs, urlencode
     if not url:
         return ""
     
+    url = url.strip()
     parsed = urlparse(url)
     qs = parse_qs(parsed.query)
     
     # Parameters to remove
-    to_remove = ["gh_src", "gh_jid", "utm_source", "utm_medium", "utm_campaign", "ref", "source", "_kx"]
+    to_remove = ["gh_src", "gh_jid", "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "ref", "refid", "source", "_kx", "trk", "s"]
     
     for param in to_remove:
         qs.pop(param, None)
         
     new_query = urlencode(qs, doseq=True)
-    return urlunparse(parsed._replace(query=new_query))
+    path = parsed.path.rstrip("/") if len(parsed.path) > 1 else parsed.path
+    return urlunparse((parsed.scheme.lower(), parsed.netloc.lower(), path, parsed.params, new_query, parsed.fragment))
