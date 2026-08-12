@@ -371,8 +371,14 @@ async def run_pipeline():
             e2028 = "Yes" if getattr(job, 'eligible_2028', False) else "No"
             pri = getattr(job, 'priority_score', 0)
             reason = (getattr(job, 'ai_reason', '')[:40] + '...') if len(getattr(job, 'ai_reason', '')) > 40 else getattr(job, 'ai_reason', '')
-            logger.info(f"{title:<30} | {company:<15} | {tier:<8} | {match:<5} | {e2028:<5} | {pri:<8} | {reason}")
         logger.info("="*30)
+
+        # 11. Optional Google Sheets Sync (Post-Discovery Pipeline Only)
+        try:
+            from app.sync_sheets import sync_sheets_from_pipeline
+            await sync_sheets_from_pipeline()
+        except Exception as e:
+            logger.warning(f"Google Sheets post-pipeline sync failed: {e}")
 
 if __name__ == "__main__":
     asyncio.run(run_pipeline())

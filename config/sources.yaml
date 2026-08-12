@@ -3,6 +3,7 @@ lever:
   - meesho
   - cred
   - mindtickle
+  - palantir
 
 ashby:
   - notion
@@ -12,6 +13,13 @@ ashby:
   - cerebras
   - skydio
   - plaid
+  - fireworks
+  - harvey
+  - pinecone
+  - ramp
+  - cursor
+  - replit
+  - langchain
 
 greenhouse:
   - phonepe
@@ -38,6 +46,9 @@ greenhouse:
   - zenoti
   - groww
   - vercel
+  - scaleai
+  - figureai
+  - astranis
 
 yc:
   top_count: 30
@@ -66,6 +77,18 @@ workday:
   - company: Micron
     host: micron.wd1.myworkdayjobs.com
     site: External
+    enabled: true
+  - company: Cadence
+    host: cadence.wd1.myworkdayjobs.com
+    site: External_Careers
+    enabled: true
+  - company: NXP
+    host: nxp.wd3.myworkdayjobs.com
+    site: careers
+    enabled: true
+  - company: Marvell
+    host: marvell.wd1.myworkdayjobs.com
+    site: MarvellCareers
     enabled: true
   - company: Adobe
     host: adobe.wd5.myworkdayjobs.com

@@ -18,6 +18,7 @@ cache/
 *.db
 *.log
 *.sqlite3
+config/google_credentials.json
 
 # IDEs and Editors
 .vscode/
