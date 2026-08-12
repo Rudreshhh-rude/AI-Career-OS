@@ -6,6 +6,8 @@ keywords = config.load(
     "keywords.yaml"
 )
 
+from app.ranking.eligibility import is_explicitly_non_india
+
 class JobScorer:
 
     def classify_location(self, location: str, full_text: str):
@@ -16,7 +18,7 @@ class JobScorer:
         work_mode = "Remote" if is_remote else ("Hybrid" if "hybrid" in loc else "On-site" if loc else "Unknown")
         
         # India detection
-        is_india = bool(re.search(r"\bindia\b|\bbengaluru\b|\bbangalore\b|\bhyderabad\b|\bmumbai\b|\bpune\b|\bnoida\b|\bgurgaon\b|\bchennai\b|\bkolkata\b|\bdelhi\b", loc))
+        is_india = bool(re.search(r"\bindia\b|\bbengaluru\b|\bbangalore\b|\bhyderabad\b|\bmumbai\b|\bpune\b|\bnoida\b|\bgurgaon\b|\bgurugram\b|\bchennai\b|\bkolkata\b|\bdelhi\b|\bncr\b", loc))
         
         if is_india:
             loc_type = "Remote-India" if is_remote else "India"
@@ -39,7 +41,8 @@ class JobScorer:
                 if not loc:
                     loc_type = "Unknown"
             
-        india_eligible = loc_type in ["India", "Remote-India", "Remote-Global"]
+        # India eligible if India, Remote-India, Remote-Global, OR if location is Unknown and not explicitly ineligible
+        india_eligible = loc_type in ["India", "Remote-India", "Remote-Global"] or (loc_type == "Unknown" and not is_explicitly_non_india(location, full_text))
         return loc_type, work_mode, india_eligible
 
     def classify_category(self, title_lower: str, text: str, is_startup: bool):

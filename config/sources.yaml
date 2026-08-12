@@ -41,3 +41,47 @@ greenhouse:
 
 yc:
   top_count: 30
+
+workday:
+  - company: Salesforce
+    host: salesforce.wd12.myworkdayjobs.com
+    site: External_Career_Site
+    enabled: true
+  - company: NVIDIA
+    host: nvidia.wd5.myworkdayjobs.com
+    site: NVIDIAExternalCareerSite
+    enabled: true
+  - company: Intel
+    host: intel.wd1.myworkdayjobs.com
+    site: External
+    enabled: true
+  - company: Mastercard
+    host: mastercard.wd1.myworkdayjobs.com
+    site: CorporateCareers
+    enabled: true
+  - company: HPE
+    host: hpe.wd5.myworkdayjobs.com
+    site: Jobsathpe
+    enabled: true
+  - company: Micron
+    host: micron.wd1.myworkdayjobs.com
+    site: External
+    enabled: true
+  - company: Adobe
+    host: adobe.wd5.myworkdayjobs.com
+    site: external_career_site
+    enabled: false
+    reason: "Public CXS endpoint returned 404 (custom enterprise gateway)"
+    expected_status: 404
+  - company: Qualcomm
+    host: qualcomm.wd5.myworkdayjobs.com
+    site: External
+    enabled: false
+    reason: "Public CXS endpoint returned 422 (requires session facets)"
+    expected_status: 422
+  - company: Atlassian
+    host: atlassian.wd5.myworkdayjobs.com
+    site: Careers
+    enabled: false
+    reason: "Public CXS endpoint returned 401 (requires system account authentication)"
+    expected_status: 401

@@ -5,6 +5,8 @@ import re
 keywords = config.load("keywords.yaml")
 profile = config.load("profile.yaml")
 
+from app.ranking.eligibility import is_job_closed, is_explicitly_non_india
+
 class JobMatcher:
 
     def __init__(self):
@@ -30,6 +32,14 @@ class JobMatcher:
             " " +
             job.description
         ).lower()
+
+        # Check explicit closure
+        if is_job_closed(job.title, job.description, getattr(job, 'url_status', '')):
+            return False
+
+        # Check explicit non-India restriction (US-only, EU-only, UK-only, US work authorization)
+        if is_explicitly_non_india(job.location, text):
+            return False
 
         # Check blacklist
         company_slug = normalize_company_name(job.company)

@@ -176,12 +176,16 @@ class JobsCog(commands.Cog):
                 cursor.execute("""
                     SELECT * FROM jobs 
                     WHERE india_eligible = 1 
+                      AND (url_status IS NULL OR url_status NOT IN ('closed', 'expired', '404', 'dead'))
+                      AND (status IS NULL OR status NOT IN ('hidden', 'closed', 'expired'))
                     ORDER BY priority_score DESC, created_at DESC LIMIT 20
                 """)
             elif cat == "remote":
                 cursor.execute("""
                     SELECT * FROM jobs 
                     WHERE (location_type LIKE '%Remote%' OR work_mode = 'Remote')
+                      AND (url_status IS NULL OR url_status NOT IN ('closed', 'expired', '404', 'dead'))
+                      AND (status IS NULL OR status NOT IN ('hidden', 'closed', 'expired'))
                     ORDER BY priority_score DESC, created_at DESC LIMIT 20
                 """)
             else:
@@ -199,6 +203,8 @@ class JobsCog(commands.Cog):
                 cursor.execute("""
                     SELECT * FROM jobs 
                     WHERE job_category LIKE ?
+                      AND (url_status IS NULL OR url_status NOT IN ('closed', 'expired', '404', 'dead'))
+                      AND (status IS NULL OR status NOT IN ('hidden', 'closed', 'expired'))
                     ORDER BY priority_score DESC, created_at DESC LIMIT 20
                 """, (pattern,))
             

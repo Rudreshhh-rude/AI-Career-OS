@@ -228,6 +228,8 @@ def get_pending_jobs():
                india_eligible, location_type, work_mode, job_category, created_at
         FROM jobs
         WHERE ai_analysis_status = 'pending'
+          AND (url_status IS NULL OR url_status NOT IN ('closed', 'expired', '404', 'dead'))
+          AND (status IS NULL OR status NOT IN ('hidden', 'closed', 'expired'))
     """
     with get_connection() as conn:
         cursor = conn.cursor()
@@ -450,6 +452,8 @@ def get_recent_relevant_jobs(hours=24):
     query = """
         SELECT * FROM jobs 
         WHERE created_at >= datetime('now', '-{} hours')
+          AND (url_status IS NULL OR url_status NOT IN ('closed', 'expired', '404', 'dead'))
+          AND (status IS NULL OR status NOT IN ('hidden', 'closed', 'expired'))
         ORDER BY priority_score DESC, created_at DESC
     """.format(int(hours))
     with get_connection() as conn:
