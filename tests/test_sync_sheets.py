@@ -74,7 +74,8 @@ def test_zero_sqlite_mutations_during_sync():
         mock_cursor.fetchall.return_value = []
 
         with patch.object(manager, "is_configured", return_value=True), \
-             patch.object(manager, "_get_service", return_value=None):
+             patch.object(manager, "_get_service", return_value=None), \
+             patch.dict("os.environ", {"ALLOW_TEST_SHEETS_SYNC": "1"}):
             manager.sync()
 
         # Assert no write queries (INSERT, UPDATE, DELETE) were executed on SQLite
@@ -99,7 +100,8 @@ def test_idempotent_sync_updating_and_appending():
 
     with patch.object(manager, "is_configured", return_value=True), \
          patch.object(manager, "_get_service", return_value=mock_service), \
-         patch.object(manager, "fetch_relevant_jobs", return_value=test_jobs):
+         patch.object(manager, "fetch_relevant_jobs", return_value=test_jobs), \
+         patch.dict("os.environ", {"ALLOW_TEST_SHEETS_SYNC": "1"}):
 
         res = manager.sync()
 

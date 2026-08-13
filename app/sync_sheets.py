@@ -232,6 +232,10 @@ class SheetsSyncManager:
         Perform an idempotent sync from SQLite to Google Sheets.
         Returns sync stats dictionary.
         """
+        if os.environ.get("PYTEST_CURRENT_TEST") and not os.environ.get("ALLOW_TEST_SHEETS_SYNC"):
+            logger.info("[Google Sheets] Test runner detected. Skipping live sync.")
+            return {"status": "skipped", "reason": "test_runner_active"}
+
         if not self.is_configured():
             logger.info("[Google Sheets] Integration not configured (missing credentials or spreadsheet ID). Skipping sync.")
             return {"status": "skipped", "reason": "unconfigured"}
