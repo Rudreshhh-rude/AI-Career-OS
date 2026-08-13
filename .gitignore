@@ -18,7 +18,10 @@ cache/
 *.db
 *.log
 *.sqlite3
+*.txt
 config/google_credentials.json
+config/resume.md
+!config/resume.example.md
 
 # IDEs and Editors
 .vscode/
