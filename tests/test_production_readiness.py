@@ -191,10 +191,10 @@ def test_pending_backlog_selection():
         mock_cursor = MagicMock()
         mock_conn.return_value.__enter__.return_value.cursor.return_value = mock_cursor
         
-        # Simulate returning 2 pending jobs
+        # Simulate returning 2 pending jobs with 29 columns
         mock_cursor.fetchall.return_value = [
-            ("Pending Job 1", "Company A", "Remote", "url1", "Desc", "ashby", 0, 0, "Unknown", 0, 1, 1, 1, "[]", "[]", "[]", "", "", "pending", 1, 1, "Remote", "Remote", "SWE", "2023-01-01T00:00:00Z"),
-            ("Pending Job 2", "Company B", "Remote", "url2", "Desc", "lever", 0, 0, "Unknown", 0, 1, 1, 1, "[]", "[]", "[]", "", "", "pending", 2, 0, "On-site", "In-person", "SWE", "2023-01-01T00:00:00Z")
+            ("Pending Job 1", "Company A", "Remote", "url1", "Desc", "ashby", 0, 0, "Unknown", 0, 1, 1, 1, "[]", "[]", "[]", "", "", "pending", 1, 1, "Remote", "Remote", "SWE", "2023-01-01T00:00:00Z", "Unknown", "Unknown", "", 0),
+            ("Pending Job 2", "Company B", "Remote", "url2", "Desc", "lever", 0, 0, "Unknown", 0, 1, 1, 1, "[]", "[]", "[]", "", "", "pending", 2, 0, "On-site", "In-person", "SWE", "2023-01-01T00:00:00Z", "Unknown", "Unknown", "", 0)
         ]
         
         pending_jobs = get_pending_jobs()

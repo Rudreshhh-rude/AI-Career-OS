@@ -25,6 +25,10 @@ SHEET_HEADERS = [
     "Job Type",
     "Experience Requirement",
     "Pre-AI Rank",
+    "Career Priority",
+    "Company Signal",
+    "PPO Signal",
+    "PPO Evidence",
     "AI Status",
     "AI Tier",
     "AI Match Score",
@@ -134,6 +138,7 @@ class SheetsSyncManager:
         query = """
             SELECT id, company, title, job_category, location, location_type, work_mode,
                    india_eligible, fresher_friendly, eligible_2028, pre_ai_rank,
+                   company_signal, ppo_signal, ppo_evidence, career_priority,
                    ai_analysis_status, recommendation_tier, match_score, missing_skills,
                    source, url, created_at, status, url_status, priority_score
             FROM jobs
@@ -145,7 +150,7 @@ class SheetsSyncManager:
             )
             AND (url_status IS NULL OR url_status NOT IN ('closed', 'expired', '404', 'dead'))
             AND (status IS NULL OR status NOT IN ('hidden', 'closed', 'expired'))
-            ORDER BY pre_ai_rank DESC, priority_score DESC, created_at DESC
+            ORDER BY career_priority DESC, priority_score DESC, created_at DESC
         """
         with get_connection() as conn:
             cursor = conn.cursor()
@@ -182,6 +187,11 @@ class SheetsSyncManager:
             exp_req = "Experienced"
 
         pre_ai_rank = job.get("pre_ai_rank") or 0
+        career_priority = job.get("career_priority") or 0
+        company_signal = job.get("company_signal") or "Unknown"
+        ppo_signal = job.get("ppo_signal") or "Unknown"
+        ppo_evidence = job.get("ppo_evidence") or ""
+        
         ai_status = job.get("ai_analysis_status") or "pending"
         ai_tier = job.get("recommendation_tier") or "Unknown"
         match_score = job.get("match_score") or 0
@@ -216,6 +226,10 @@ class SheetsSyncManager:
             job_type,
             exp_req,
             pre_ai_rank,
+            career_priority,
+            company_signal,
+            ppo_signal,
+            ppo_evidence,
             ai_status,
             ai_tier,
             match_score,
@@ -277,7 +291,7 @@ class SheetsSyncManager:
             try:
                 existing_res = sheets_api.values().get(
                     spreadsheetId=self.spreadsheet_id,
-                    range=f"'{OPPORTUNITIES_TAB_NAME}'!A:T"
+                    range=f"'{OPPORTUNITIES_TAB_NAME}'!A:X"
                 ).execute()
                 existing_values = existing_res.get("values", [])
             except Exception:
@@ -307,7 +321,7 @@ class SheetsSyncManager:
 
             sheets_api.values().update(
                 spreadsheetId=self.spreadsheet_id,
-                range=f"'{OPPORTUNITIES_TAB_NAME}'!A1:T{len(all_rows)}",
+                range=f"'{OPPORTUNITIES_TAB_NAME}'!A1:X{len(all_rows)}",
                 valueInputOption="USER_ENTERED",
                 body={"values": all_rows}
             ).execute()

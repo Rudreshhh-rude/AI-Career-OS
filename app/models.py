@@ -43,6 +43,11 @@ class Job:
     ai_analysis_status: str = "pending"
     ai_provider: str = ""
     created_at: str = ""
+    
+    company_signal: str = "Unknown"
+    ppo_signal: str = "Unknown"
+    ppo_evidence: str = ""
+    career_priority: int = 0
 
     def is_relevant(self):
 

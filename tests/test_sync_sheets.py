@@ -17,6 +17,10 @@ def sample_job_dict():
         "fresher_friendly": True,
         "eligible_2028": True,
         "pre_ai_rank": 85,
+        "career_priority": 95,
+        "company_signal": "Established",
+        "ppo_signal": "Possible",
+        "ppo_evidence": "conversion possible",
         "ai_analysis_status": "success",
         "recommendation_tier": "Strong",
         "match_score": 92,
@@ -32,7 +36,7 @@ def test_row_formatting_length_and_fields(sample_job_dict):
     sync_time = "2026-08-12 19:30:00"
     row = SheetsSyncManager.format_row(sample_job_dict, sync_time)
 
-    assert len(row) == 20
+    assert len(row) == 24
     assert row[0] == 101
     assert row[1] == "Scale AI"
     assert row[2] == "AI Research Engineer"
@@ -44,15 +48,19 @@ def test_row_formatting_length_and_fields(sample_job_dict):
     assert row[8] == "Fresher/Intern"
     assert row[9] == "2028 Eligible"
     assert row[10] == 85
-    assert row[11] == "success"
-    assert row[12] == "Strong"
-    assert row[13] == 92
-    assert row[14] == "PyTorch, CUDA"
-    assert row[15] == "Greenhouse"
-    assert row[16] == "https://example.com/job/101"
-    assert row[17] == "2026-08-12 18:00:00"
-    assert row[18] == "Saved"
-    assert row[19] == sync_time
+    assert row[11] == 95
+    assert row[12] == "Established"
+    assert row[13] == "Possible"
+    assert row[14] == "conversion possible"
+    assert row[15] == "success"
+    assert row[16] == "Strong"
+    assert row[17] == 92
+    assert row[18] == "PyTorch, CUDA"
+    assert row[19] == "Greenhouse"
+    assert row[20] == "https://example.com/job/101"
+    assert row[21] == "2026-08-12 18:00:00"
+    assert row[22] == "Saved"
+    assert row[23] == sync_time
 
 def test_unconfigured_sync_skips_gracefully():
     with patch.dict("os.environ", {}, clear=True):
@@ -70,7 +78,7 @@ def test_zero_sqlite_mutations_during_sync():
         mock_cursor = MagicMock()
         mock_connect.return_value = mock_conn
         mock_conn.cursor.return_value = mock_cursor
-        mock_cursor.description = [("id",), ("company",), ("title",), ("job_category",), ("location",), ("location_type",), ("work_mode",), ("india_eligible",), ("fresher_friendly",), ("eligible_2028",), ("pre_ai_rank",), ("ai_analysis_status",), ("recommendation_tier",), ("match_score",), ("missing_skills",), ("source",), ("url",), ("created_at",), ("status",), ("url_status",), ("priority_score",)]
+        mock_cursor.description = [("id",), ("company",), ("title",), ("job_category",), ("location",), ("location_type",), ("work_mode",), ("india_eligible",), ("fresher_friendly",), ("eligible_2028",), ("pre_ai_rank",), ("company_signal",), ("ppo_signal",), ("ppo_evidence",), ("career_priority",), ("ai_analysis_status",), ("recommendation_tier",), ("match_score",), ("missing_skills",), ("source",), ("url",), ("created_at",), ("status",), ("url_status",), ("priority_score",)]
         mock_cursor.fetchall.return_value = []
 
         with patch.object(manager, "is_configured", return_value=True), \
@@ -94,8 +102,8 @@ def test_idempotent_sync_updating_and_appending():
     mock_spreadsheets.values.return_value = mock_values
 
     test_jobs = [
-        {"id": 101, "company": "Scale AI", "title": "AI Engineer Updated", "job_category": "AI/ML", "location": "SF", "location_type": "Remote", "work_mode": "Remote", "india_eligible": True, "fresher_friendly": True, "eligible_2028": True, "pre_ai_rank": 90, "ai_analysis_status": "success", "recommendation_tier": "Strong", "match_score": 95, "missing_skills": "[]", "source": "Greenhouse", "url": "http/101", "created_at": "now", "status": "Applied", "priority_score": 95},
-        {"id": 102, "company": "Figure AI", "title": "Robotics SWE", "job_category": "SWE", "location": "Sunnyvale", "location_type": "Onsite", "work_mode": "Onsite", "india_eligible": True, "fresher_friendly": False, "eligible_2028": False, "pre_ai_rank": 75, "ai_analysis_status": "success", "recommendation_tier": "Good", "match_score": 85, "missing_skills": "[]", "source": "Greenhouse", "url": "http/102", "created_at": "now", "status": "New", "priority_score": 85}
+        {"id": 101, "company": "Scale AI", "title": "AI Engineer Updated", "job_category": "AI/ML", "location": "SF", "location_type": "Remote", "work_mode": "Remote", "india_eligible": True, "fresher_friendly": True, "eligible_2028": True, "pre_ai_rank": 90, "company_signal": "Unknown", "ppo_signal": "Unknown", "ppo_evidence": "", "career_priority": 90, "ai_analysis_status": "success", "recommendation_tier": "Strong", "match_score": 95, "missing_skills": "[]", "source": "Greenhouse", "url": "http/101", "created_at": "now", "status": "Applied", "priority_score": 95},
+        {"id": 102, "company": "Figure AI", "title": "Robotics SWE", "job_category": "SWE", "location": "Sunnyvale", "location_type": "Onsite", "work_mode": "Onsite", "india_eligible": True, "fresher_friendly": False, "eligible_2028": False, "pre_ai_rank": 75, "company_signal": "Unknown", "ppo_signal": "Unknown", "ppo_evidence": "", "career_priority": 75, "ai_analysis_status": "success", "recommendation_tier": "Good", "match_score": 85, "missing_skills": "[]", "source": "Greenhouse", "url": "http/102", "created_at": "now", "status": "New", "priority_score": 85}
     ]
 
     with patch.object(manager, "is_configured", return_value=True), \

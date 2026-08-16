@@ -45,6 +45,53 @@ class JobScorer:
         india_eligible = loc_type in ["India", "Remote-India", "Remote-Global"] or (loc_type == "Unknown" and not is_explicitly_non_india(location, full_text))
         return loc_type, work_mode, india_eligible
 
+    def classify_company_signal(self, company_slug: str, is_startup: bool, tiers: dict):
+        from app.utils.text import normalize_company_name
+        
+        # Check if Established
+        for tier in ["tier1", "tier2", "tier3"]:
+            for t in tiers.get(tier, []):
+                if normalize_company_name(t) == company_slug:
+                    return "Established"
+                    
+        # Check if Startup. We don't default to Early-Stage Startup for unknown companies.
+        if is_startup:
+            return "Recognized Startup"
+            
+        return "Unknown"
+
+    def classify_ppo_signal(self, text: str):
+        text = text.lower()
+        
+        explicit_patterns = [
+            r"\binternship-to-full-time\b",
+            r"\binternship to full-time\b",
+            r"\bppo\b",
+            r"\bpre-placement opportunity\b",
+            r"\bconversion to full-time\b",
+            r"\bconversion to full time\b",
+            r"\breturn offer\b"
+        ]
+        
+        possible_patterns = [
+            r"\bpotential full-time conversion\b",
+            r"\bpotential full time conversion\b",
+            r"\bopportunity to join full-time\b",
+            r"\bopportunity to join full time\b"
+        ]
+        
+        for p in explicit_patterns:
+            match = re.search(p, text)
+            if match:
+                return "Explicit PPO", match.group(0)
+                
+        for p in possible_patterns:
+            match = re.search(p, text)
+            if match:
+                return "Possible", match.group(0)
+                
+        return "Unknown", ""
+
     def classify_category(self, title_lower: str, text: str, is_startup: bool):
         categories = []
         
@@ -452,5 +499,23 @@ class JobScorer:
         job.work_mode = work_mode
         job.india_eligible = india_eligible
         job.job_category = self.classify_category(title_lower, desc_lower, getattr(job, 'is_startup', False))
+        
+        # ── 10. PPO & Company Signals (Career Priority) ──
+        job.company_signal = self.classify_company_signal(company_slug, getattr(job, 'is_startup', False), tiers)
+        job.ppo_signal, job.ppo_evidence = self.classify_ppo_signal(text)
+        
+        company_bonus = 0
+        if job.company_signal == "Established":
+            company_bonus = 15
+        elif job.company_signal == "Recognized Startup":
+            company_bonus = 10
+            
+        ppo_bonus = 0
+        if job.ppo_signal == "Explicit PPO":
+            ppo_bonus = 40
+        elif job.ppo_signal == "Possible":
+            ppo_bonus = 20
+            
+        job.career_priority = job.pre_ai_rank + company_bonus + ppo_bonus
         
         return job

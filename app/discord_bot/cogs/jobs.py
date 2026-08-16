@@ -65,6 +65,10 @@ def create_job_embed(job: dict) -> discord.Embed:
     embed.add_field(name="ID", value=str(job['id']), inline=True)
     embed.add_field(name="AI Tier", value=tier, inline=True)
     embed.add_field(name="Pre-AI Score", value=str(job.get('pre_ai_rank', 0)), inline=True)
+    embed.add_field(name="Career Priority", value=str(job.get('career_priority', job.get('pre_ai_rank', 0))), inline=True)
+    
+    if job.get('ppo_signal') and job.get('ppo_signal') != 'Unknown':
+        embed.add_field(name="PPO Signal", value=job.get('ppo_signal'), inline=True)
     
     if ai_status == 'success':
         embed.add_field(name="Match Score", value=f"{job.get('match_score', 0)}/100", inline=True)
@@ -351,7 +355,7 @@ class JobsCog(commands.Cog):
 
         scorer = JobScorer()
         scored_jobs = [scorer.score(job) for job in pending_jobs]
-        scored_jobs.sort(key=lambda x: getattr(x, 'pre_ai_rank', 0), reverse=True)
+        scored_jobs.sort(key=lambda x: getattr(x, 'career_priority', getattr(x, 'pre_ai_rank', 0)), reverse=True)
 
         top_jobs = scored_jobs[:100]
         
@@ -373,7 +377,7 @@ class JobsCog(commands.Cog):
             job_str = (
                 f"**[{job.id}] {job.title} @ {job.company}**\n"
                 f"📍 {job.location or 'Not provided'} | 🏢 {job.source or 'Not provided'}\n"
-                f"⭐ Pre-AI Rank: {getattr(job, 'pre_ai_rank', 0)} | 🎓 Exp: {exp_str} | 🚀 Signals: {signal_str}\n"
+                f"⭐ Priority: {getattr(job, 'career_priority', 0)} (Pre-AI: {getattr(job, 'pre_ai_rank', 0)}) | 🎓 Exp: {exp_str} | 🚀 Signals: {signal_str}\n"
                 f"🔗 [Apply Here]({job.url})\n\n"
             )
             

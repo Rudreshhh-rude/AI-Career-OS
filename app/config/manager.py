@@ -8,7 +8,6 @@ class ConfigManager:
         self.base = Path("config")
         self._cache = {}
 
-
     def load(self, filename):
         if filename in self._cache:
             return self._cache[filename]

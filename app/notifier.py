@@ -71,7 +71,11 @@ def format_discovery_job(job):
     msg += f"**Category:** {job.job_category}\n"
     msg += f"**Type:** {job_type}\n"
     msg += f"**India eligible:** {india_status}\n"
-    msg += f"**Pre-AI relevance:** {job.priority_score}\n"
+    
+    if getattr(job, 'ppo_signal', 'Unknown') != 'Unknown':
+        msg += f"**PPO:** {job.ppo_signal}\n"
+        
+    msg += f"**Priority:** {getattr(job, 'career_priority', getattr(job, 'pre_ai_rank', 0))} (Pre-AI: {getattr(job, 'pre_ai_rank', 0)})\n"
     msg += f"**Source:** {job.source}\n\n"
     msg += f"**Apply:** <{job.url}>\n"
     return msg

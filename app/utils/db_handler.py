@@ -83,7 +83,11 @@ def init_db():
             ("work_mode", "TEXT DEFAULT 'Unknown'"),
             ("job_category", "TEXT DEFAULT 'Unknown'"),
             ("url_status", "TEXT DEFAULT 'unchecked'"),
-            ("pre_ai_rank", "INTEGER DEFAULT 0")
+            ("pre_ai_rank", "INTEGER DEFAULT 0"),
+            ("company_signal", "TEXT DEFAULT 'Unknown'"),
+            ("ppo_signal", "TEXT DEFAULT 'Unknown'"),
+            ("ppo_evidence", "TEXT DEFAULT ''"),
+            ("career_priority", "INTEGER DEFAULT 0")
         ]:
             try:
                 conn.execute(f"ALTER TABLE jobs ADD COLUMN {col} {col_def}")
@@ -225,7 +229,8 @@ def get_pending_jobs():
                match_score, eligible_2028, fresher_friendly, should_apply,
                required_skills, preferred_skills, missing_skills,
                ai_reason, ai_provider, ai_analysis_status, id,
-               india_eligible, location_type, work_mode, job_category, created_at
+               india_eligible, location_type, work_mode, job_category, created_at,
+               company_signal, ppo_signal, ppo_evidence, career_priority
         FROM jobs
         WHERE ai_analysis_status = 'pending'
           AND (url_status IS NULL OR url_status NOT IN ('closed', 'expired', '404', 'dead'))
@@ -265,6 +270,10 @@ def get_pending_jobs():
         job.work_mode = row[22]
         job.job_category = row[23]
         job.created_at = row[24]
+        job.company_signal = row[25]
+        job.ppo_signal = row[26]
+        job.ppo_evidence = row[27]
+        job.career_priority = row[28]
         
         pending_jobs.append(job)
         
@@ -279,12 +288,14 @@ def save_jobs(jobs):
         title, company, location, url, source, description,
         quality_score, match_score, priority_score, eligible_2028, fresher_friendly, should_apply,
         required_skills, preferred_skills, missing_skills, ai_reason, ai_provider, ai_analysis_status,
-        recommendation_tier, india_eligible, location_type, work_mode, job_category, url_status, pre_ai_rank
+        recommendation_tier, india_eligible, location_type, work_mode, job_category, url_status, pre_ai_rank,
+        company_signal, ppo_signal, ppo_evidence, career_priority
     ) VALUES (
         ?, ?, ?, ?, ?, ?,
         ?, ?, ?, ?, ?, ?,
         ?, ?, ?, ?, ?, ?,
-        ?, ?, ?, ?, ?, ?, ?
+        ?, ?, ?, ?, ?, ?, ?,
+        ?, ?, ?, ?
     )
     ON CONFLICT(url) DO UPDATE SET
         match_score       = excluded.match_score,
@@ -304,7 +315,11 @@ def save_jobs(jobs):
         work_mode         = excluded.work_mode,
         job_category      = excluded.job_category,
         url_status        = excluded.url_status,
-        pre_ai_rank       = excluded.pre_ai_rank
+        pre_ai_rank       = excluded.pre_ai_rank,
+        company_signal    = excluded.company_signal,
+        ppo_signal        = excluded.ppo_signal,
+        ppo_evidence      = excluded.ppo_evidence,
+        career_priority   = excluded.career_priority
     WHERE jobs.ai_analysis_status = 'pending'
     """
 
@@ -340,7 +355,11 @@ def save_jobs(jobs):
             getattr(job, "work_mode", "Unknown"),
             getattr(job, "job_category", "Unknown"),
             getattr(job, "url_status", "unchecked"),
-            getattr(job, "pre_ai_rank", 0)
+            getattr(job, "pre_ai_rank", 0),
+            getattr(job, "company_signal", "Unknown"),
+            getattr(job, "ppo_signal", "Unknown"),
+            getattr(job, "ppo_evidence", ""),
+            getattr(job, "career_priority", 0)
         ))
 
     with get_connection() as conn:
