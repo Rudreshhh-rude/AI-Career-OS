@@ -126,3 +126,53 @@ def test_ai_unavailable_filtering_works():
     scorer = JobScorer()
     loc_type, work_mode, india_elig = scorer.classify_location("San Francisco, CA", "US Citizen required")
     assert india_elig is False
+
+def test_india_eligible_states():
+    scorer = JobScorer()
+    
+    # 1. Explicit India
+    _, _, ie = scorer.classify_location("Bangalore, India", "")
+    assert ie is True
+    
+    # 2. Explicit Remote-India
+    _, _, ie = scorer.classify_location("Remote - India", "")
+    assert ie is True
+    
+    # 3. Explicit Remote-Global
+    _, _, ie = scorer.classify_location("Remote", "We hire worldwide.")
+    assert ie is True
+    
+    # 4. Explicit non-India
+    _, _, ie = scorer.classify_location("San Francisco, CA", "")
+    assert ie is False
+    
+    _, _, ie = scorer.classify_location("London, UK", "")
+    assert ie is False
+    
+    # 5. Ambiguous Remote
+    _, _, ie = scorer.classify_location("Remote", "Python backend engineer needed.")
+    assert ie is None
+    
+    # 6. Blank / Unknown
+    _, _, ie = scorer.classify_location("", "No location specified.")
+    assert ie is None
+
+def test_physical_location_priority():
+    scorer = JobScorer()
+    
+    # "Company has offices in India" + "Role based in San Francisco" -> False
+    _, _, ie = scorer.classify_location("San Francisco, CA", "We have offices in India and London.")
+    assert ie is False
+
+    # "Worldwide company" + "Role based in San Francisco" -> False
+    _, _, ie = scorer.classify_location("San Francisco, USA", "We are a worldwide company.")
+    assert ie is False
+
+    # "Remote - US" + "work from anywhere worldwide" -> Unknown
+    _, _, ie = scorer.classify_location("Remote - US", "You can work from anywhere worldwide.")
+    assert ie is None
+
+    # "Remote - US" + "open to candidates in india" -> Unknown (or True if logic falls through correctly)
+    _, _, ie = scorer.classify_location("Remote - US", "This role is open to candidates in india.")
+    # Wait, if is_explicitly_non_india returns False, it falls to Unknown.
+    assert ie is None

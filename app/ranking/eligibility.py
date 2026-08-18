@@ -53,23 +53,38 @@ def is_explicitly_non_india(location: str = "", text: str = "") -> bool:
     t = (text or "").lower()
     combined = loc + " " + t
 
-    # Explicit India / Indian Tech Hubs -> NOT non-India (KEEP)
+    # 1. Explicit India / Indian Tech Hubs in Location -> NOT non-India (KEEP)
     if re.search(r"\bindia\b|\bbengaluru\b|\bbangalore\b|\bhyderabad\b|\bmumbai\b|\bpune\b|\bnoida\b|\bgurgaon\b|\bgurugram\b|\bchennai\b|\bkolkata\b|\bdelhi\b|\bncr\b", loc):
         return False
 
-    # Explicit Remote-Global / Worldwide / Anywhere -> NOT non-India (KEEP)
-    if re.search(r"\bworldwide\b|\bremote-global\b|\bwork from anywhere\b|\bopen to candidates in india\b|\bindia\b", combined):
-        return False
-
-    # Explicit non-India work authorization / citizenship restriction -> REJECT
+    # 2. Explicit non-India work authorization / citizenship restriction -> REJECT
     if re.search(r"\b(us citizen|green card|us work authorization required|authorized to work in the us|must reside in the us|must be located in the us|us-only|us only|remote \(us\)|remote us)\b", combined):
         return True
 
-    # Explicit non-India geographic locations (without global/India remote) -> REJECT
-    is_us = bool(re.search(r"\b(united states|us|usa|san francisco|new york|california|seattle|austin|boston|chicago|los angeles|denver|atlanta)\b", loc))
-    is_foreign_country = bool(re.search(r"\b(uk|united kingdom|london|germany|berlin|france|paris|canada|toronto|vancouver|australia|sydney|singapore|japan|tokyo)\b", loc))
+    # 3. Genuine job-level contradictory evidence -> KEEP
+    # Must be explicitly about the role, not just the company. 
+    # "open to candidates in india" overrides physical locations.
+    if re.search(r"\bopen to candidates in india\b", combined):
+        return False
 
-    if (is_us or is_foreign_country) and not ("remote" in loc and ("global" in loc or "anywhere" in loc or "worldwide" in loc)):
+    # 4. Explicit non-India geographic locations
+    is_us = bool(re.search(r"\b(united states|us|usa|san francisco|new york|california|seattle|austin|boston|chicago|los angeles|denver|atlanta|dallas|houston|washington|dc|nc|tx|ca|ny)\b", loc))
+    is_foreign_country = bool(re.search(r"\b(uk|united kingdom|london|germany|berlin|france|paris|canada|toronto|vancouver|australia|sydney|singapore|japan|tokyo|zürich|ch|mexico|amsterdam|dublin|hungary|budapest|ireland)\b", loc))
+    
+    is_remote_loc = bool(re.search(r"\bremote\b|\banywhere\b", loc))
+    has_global_keywords = bool(re.search(r"\bworldwide\b|\bremote-global\b|\bwork from anywhere\b", combined))
+
+    if is_us or is_foreign_country:
+        if is_remote_loc and has_global_keywords:
+            # E.g. "Remote - US" but description says "work from anywhere worldwide" -> Potentially India-eligible (Unknown)
+            return False
+        # Otherwise, physical job location restriction is authoritative.
+        # "Company has offices in India" + "San Francisco" -> REJECT
         return True
 
+    # 5. Generic Remote-Global / Worldwide / Anywhere -> NOT non-India (KEEP)
+    if has_global_keywords or is_remote_loc:
+        return False
+
     return False
+

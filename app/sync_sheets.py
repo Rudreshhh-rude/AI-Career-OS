@@ -27,6 +27,10 @@ SHEET_HEADERS = [
     "Pre-AI Rank",
     "Career Priority",
     "Company Signal",
+    "NOC Confidence",
+    "Internship Duration",
+    "Timeline Fit",
+    "Stipend Tier",
     "PPO Signal",
     "PPO Evidence",
     "AI Status",
@@ -138,11 +142,12 @@ class SheetsSyncManager:
         query = """
             SELECT id, company, title, job_category, location, location_type, work_mode,
                    india_eligible, fresher_friendly, eligible_2028, pre_ai_rank,
-                   company_signal, ppo_signal, ppo_evidence, career_priority,
+                   company_signal, ppo_signal, ppo_evidence, noc_confidence, internship_duration,
+                   timeline_fit, stipend_tier, career_priority,
                    ai_analysis_status, recommendation_tier, match_score, missing_skills,
                    source, url, created_at, status, url_status, priority_score
             FROM jobs
-            WHERE india_eligible = 1
+            WHERE (india_eligible = 1 OR india_eligible IS NULL)
             AND (
                 recommendation_tier IN ('Strong', 'Good', 'Possible')
                 OR (ai_analysis_status = 'pending' AND (pre_ai_rank >= 30 OR priority_score >= 30))
@@ -169,7 +174,13 @@ class SheetsSyncManager:
         location = job.get("location") or "Unknown"
         loc_type = job.get("location_type") or "Unknown"
         work_mode = job.get("work_mode") or "Unknown"
-        india_el = "Yes" if job.get("india_eligible") else "No"
+        ie = job.get("india_eligible")
+        if ie == 1 or ie is True:
+            india_el = "Yes"
+        elif ie == 0 or ie is False:
+            india_el = "No"
+        else:
+            india_el = "Unknown"
 
         fresher = bool(job.get("fresher_friendly"))
         e2028 = bool(job.get("eligible_2028"))
@@ -189,6 +200,10 @@ class SheetsSyncManager:
         pre_ai_rank = job.get("pre_ai_rank") or 0
         career_priority = job.get("career_priority") or 0
         company_signal = job.get("company_signal") or "Unknown"
+        noc_confidence = job.get("noc_confidence") or "Unknown"
+        internship_duration = job.get("internship_duration") or "Unknown"
+        timeline_fit = job.get("timeline_fit") or "Unknown"
+        stipend_tier = job.get("stipend_tier") or "Unknown"
         ppo_signal = job.get("ppo_signal") or "Unknown"
         ppo_evidence = job.get("ppo_evidence") or ""
         
@@ -228,6 +243,10 @@ class SheetsSyncManager:
             pre_ai_rank,
             career_priority,
             company_signal,
+            noc_confidence,
+            internship_duration,
+            timeline_fit,
+            stipend_tier,
             ppo_signal,
             ppo_evidence,
             ai_status,
@@ -291,7 +310,7 @@ class SheetsSyncManager:
             try:
                 existing_res = sheets_api.values().get(
                     spreadsheetId=self.spreadsheet_id,
-                    range=f"'{OPPORTUNITIES_TAB_NAME}'!A:X"
+                    range=f"'{OPPORTUNITIES_TAB_NAME}'!A:AB"
                 ).execute()
                 existing_values = existing_res.get("values", [])
             except Exception:
@@ -305,23 +324,23 @@ class SheetsSyncManager:
                     pass
                 existing_values = []
 
-            # Format all jobs in sorted order (pre_ai_rank DESC)
+            # Format all jobs in sorted order (career_priority DESC), limited to Top 30
             all_rows = [SHEET_HEADERS]
-            for job in jobs:
+            for job in jobs[:30]:
                 all_rows.append(self.format_row(job, sync_time))
 
             # Clear existing content and update with sorted India-eligible jobs
             try:
                 sheets_api.values().clear(
                     spreadsheetId=self.spreadsheet_id,
-                    range=f"'{OPPORTUNITIES_TAB_NAME}'!A:Z"
+                    range=f"'{OPPORTUNITIES_TAB_NAME}'!A:AB"
                 ).execute()
             except Exception:
                 pass
 
             sheets_api.values().update(
                 spreadsheetId=self.spreadsheet_id,
-                range=f"'{OPPORTUNITIES_TAB_NAME}'!A1:X{len(all_rows)}",
+                range=f"'{OPPORTUNITIES_TAB_NAME}'!A1:AB{len(all_rows)}",
                 valueInputOption="USER_ENTERED",
                 body={"values": all_rows}
             ).execute()

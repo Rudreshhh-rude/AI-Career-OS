@@ -67,6 +67,17 @@ def create_job_embed(job: dict) -> discord.Embed:
     embed.add_field(name="Pre-AI Score", value=str(job.get('pre_ai_rank', 0)), inline=True)
     embed.add_field(name="Career Priority", value=str(job.get('career_priority', job.get('pre_ai_rank', 0))), inline=True)
     
+    if job.get('company_signal') and job.get('company_signal') != 'Unknown':
+        embed.add_field(name="Company Signal", value=job.get('company_signal'), inline=True)
+    if job.get('noc_confidence') and job.get('noc_confidence') != 'Unknown':
+        embed.add_field(name="NOC Confidence", value=job.get('noc_confidence'), inline=True)
+    if job.get('internship_duration') and job.get('internship_duration') != 'Unknown':
+        embed.add_field(name="Duration", value=job.get('internship_duration'), inline=True)
+    if job.get('timeline_fit') and job.get('timeline_fit') != 'Unknown':
+        embed.add_field(name="Timeline Fit", value=job.get('timeline_fit'), inline=True)
+    if job.get('stipend_tier') and job.get('stipend_tier') != 'Unknown':
+        embed.add_field(name="Stipend", value=job.get('stipend_tier'), inline=True)
+        
     if job.get('ppo_signal') and job.get('ppo_signal') != 'Unknown':
         embed.add_field(name="PPO Signal", value=job.get('ppo_signal'), inline=True)
     
@@ -141,11 +152,11 @@ class JobsCog(commands.Cog):
         summary += f"🟢 Strong: {len(strong)} | 🔵 Good: {len(good)} | 🟡 Possible: {len(possible)} | ⏳ Pending AI: {len(pending)}\n"
         await interaction.response.send_message(summary)
 
-        # Show top jobs — prioritize by pre_ai_rank if pending, else priority_score
+        # Show top jobs — prioritize by career_priority if pending, else priority_score
         def sort_key(j):
             if j.get('ai_analysis_status') == 'success':
                 return (1, j.get('priority_score', 0))
-            return (0, j.get('pre_ai_rank', 0))
+            return (0, j.get('career_priority', 0))
             
         top_jobs = sorted(jobs, key=sort_key, reverse=True)
 
@@ -179,10 +190,10 @@ class JobsCog(commands.Cog):
             if cat == "india":
                 cursor.execute("""
                     SELECT * FROM jobs 
-                    WHERE india_eligible = 1 
+                    WHERE (india_eligible = 1 OR india_eligible IS NULL)
                       AND (url_status IS NULL OR url_status NOT IN ('closed', 'expired', '404', 'dead'))
                       AND (status IS NULL OR status NOT IN ('hidden', 'closed', 'expired'))
-                    ORDER BY priority_score DESC, created_at DESC LIMIT 20
+                    ORDER BY career_priority DESC, created_at DESC LIMIT 20
                 """)
             elif cat == "remote":
                 cursor.execute("""
@@ -190,7 +201,7 @@ class JobsCog(commands.Cog):
                     WHERE (location_type LIKE '%Remote%' OR work_mode = 'Remote')
                       AND (url_status IS NULL OR url_status NOT IN ('closed', 'expired', '404', 'dead'))
                       AND (status IS NULL OR status NOT IN ('hidden', 'closed', 'expired'))
-                    ORDER BY priority_score DESC, created_at DESC LIMIT 20
+                    ORDER BY career_priority DESC, created_at DESC LIMIT 20
                 """)
             else:
                 # Category-based filter
@@ -209,7 +220,7 @@ class JobsCog(commands.Cog):
                     WHERE job_category LIKE ?
                       AND (url_status IS NULL OR url_status NOT IN ('closed', 'expired', '404', 'dead'))
                       AND (status IS NULL OR status NOT IN ('hidden', 'closed', 'expired'))
-                    ORDER BY priority_score DESC, created_at DESC LIMIT 20
+                    ORDER BY career_priority DESC, created_at DESC LIMIT 20
                 """, (pattern,))
             
             if not cursor.description:

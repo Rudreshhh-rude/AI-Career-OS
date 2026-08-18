@@ -41,11 +41,20 @@ class JobScorer:
                 if not loc:
                     loc_type = "Unknown"
             
-        # India eligible if India, Remote-India, Remote-Global, OR if location is Unknown and not explicitly ineligible
-        india_eligible = loc_type in ["India", "Remote-India", "Remote-Global"] or (loc_type == "Unknown" and not is_explicitly_non_india(location, full_text))
+        # India eligible logic
+        is_non_india = is_explicitly_non_india(location, full_text)
+
+        if loc_type in ["India", "Remote-India", "Remote-Global"]:
+            india_eligible = True
+        elif is_non_india:
+            india_eligible = False
+        else:
+            # Captures generic "Remote", "Other", and blank locations without explicit constraints
+            india_eligible = None
+            
         return loc_type, work_mode, india_eligible
 
-    def classify_company_signal(self, company_slug: str, is_startup: bool, tiers: dict):
+    def classify_company_signal(self, company_slug: str, is_startup: bool, tiers: dict, text: str):
         from app.utils.text import normalize_company_name
         
         # Check if Established
@@ -58,6 +67,72 @@ class JobScorer:
         if is_startup:
             return "Recognized Startup"
             
+        text_lower = text.lower()
+        if re.search(r"\bearly-stage startup\b|\bseed stage\b|\bseries a\b|\bpre-seed\b", text_lower):
+            return "Early-Stage Startup"
+            
+        return "Unknown"
+
+    def classify_noc(self, company_signal: str, text: str):
+        if company_signal == "Established":
+            return "High"
+        if company_signal == "Recognized Startup":
+            return "Medium"
+        
+        text_lower = text.lower()
+        if re.search(r"\bnoc\b|\bno objection certificate\b|\bcollege noc\b", text_lower):
+            return "Medium"
+            
+        if company_signal == "Early-Stage Startup":
+            return "Low"
+        return "Unknown"
+
+    def classify_duration(self, text: str):
+        text_lower = text.lower()
+        if re.search(r"\b(7|8|9|10|11|12)\s*months?\b|\b1\s*year\b", text_lower):
+            return "Long (6+ months)"
+        if re.search(r"\b(4|5|6)\s*months?\b|\b(16|20|24)\s*weeks?\b|\bsemester\s*internship\b", text_lower):
+            return "Strong (3-6 months)"
+        if re.search(r"\b(2|3)\s*months?\b|\b(8|10|12)\s*weeks?\b|\bsummer\s*internship\b", text_lower):
+            return "Standard (2-3 months)"
+        if re.search(r"\b1\s*month\b|\b(4|6)\s*weeks?\b", text_lower):
+            return "Short (<2 months)"
+        return "Unknown"
+
+    def classify_timeline_fit(self, text: str):
+        text_lower = text.lower()
+        if re.search(r"\b2025\b|\b2026\b|\bimmediate\b|\burgent\b", text_lower):
+            return "High"
+        if re.search(r"\b2027\b", text_lower):
+            return "Medium"
+        if re.search(r"\b2024\b|\b2023\b", text_lower):
+            return "Low"
+        return "Unknown"
+
+    def classify_stipend(self, salary_text: str, desc_text: str):
+        text = (salary_text + " " + desc_text).lower()
+        matches = re.finditer(r"(?:₹|rs\.?|inr)\s*([\d,]+)(?:k)?\b|\b([\d,]+)(?:k)?\s*(?:inr|rs)\b", text)
+        max_val = 0
+        for match in matches:
+            val_str = match.group(1) or match.group(2)
+            if not val_str: continue
+            clean_str = val_str.replace(",", "")
+            if not clean_str: continue
+            val = int(clean_str)
+            is_k = 'k' in match.group(0)
+            if is_k and val < 1000:
+                val *= 1000
+            if val > 100000:
+                val = val // 12
+            if val > max_val:
+                max_val = val
+                
+        if max_val >= 30000:
+            return "Both Semesters (₹30k+)"
+        elif max_val >= 10000:
+            return "One Semester (₹10k-29k)"
+        elif max_val > 0:
+            return "Below Threshold (<₹10k)"
         return "Unknown"
 
     def classify_ppo_signal(self, text: str):
@@ -70,14 +145,16 @@ class JobScorer:
             r"\bpre-placement opportunity\b",
             r"\bconversion to full-time\b",
             r"\bconversion to full time\b",
-            r"\breturn offer\b"
+            r"\breturn offer\b",
+            r"\bintern to fte\b"
         ]
         
         possible_patterns = [
             r"\bpotential full-time conversion\b",
             r"\bpotential full time conversion\b",
             r"\bopportunity to join full-time\b",
-            r"\bopportunity to join full time\b"
+            r"\bopportunity to join full time\b",
+            r"\bbased on performance\b"
         ]
         
         for p in explicit_patterns:
@@ -90,6 +167,8 @@ class JobScorer:
             if match:
                 return "Possible", match.group(0)
                 
+        if len(text) > 100:
+            return "No Evidence", ""
         return "Unknown", ""
 
     def classify_category(self, title_lower: str, text: str, is_startup: bool):
@@ -501,14 +580,44 @@ class JobScorer:
         job.job_category = self.classify_category(title_lower, desc_lower, getattr(job, 'is_startup', False))
         
         # ── 10. PPO & Company Signals (Career Priority) ──
-        job.company_signal = self.classify_company_signal(company_slug, getattr(job, 'is_startup', False), tiers)
+        job.company_signal = self.classify_company_signal(company_slug, getattr(job, 'is_startup', False), tiers, text)
         job.ppo_signal, job.ppo_evidence = self.classify_ppo_signal(text)
+        job.noc_confidence = self.classify_noc(job.company_signal, text)
+        job.internship_duration = self.classify_duration(text)
+        job.timeline_fit = self.classify_timeline_fit(text)
+        job.stipend_tier = self.classify_stipend(getattr(job, 'salary', ""), desc_lower)
         
         company_bonus = 0
         if job.company_signal == "Established":
-            company_bonus = 15
+            company_bonus = 20
         elif job.company_signal == "Recognized Startup":
             company_bonus = 10
+            
+        noc_bonus = 0
+        if job.noc_confidence == "High":
+            noc_bonus = 15
+        elif job.noc_confidence == "Medium":
+            noc_bonus = 5
+
+        duration_bonus = 0
+        if job.internship_duration == "Strong (3-6 months)":
+            duration_bonus = 20
+        elif job.internship_duration == "Long (6+ months)":
+            duration_bonus = 15
+        elif job.internship_duration == "Standard (2-3 months)":
+            duration_bonus = 10
+
+        timeline_bonus = 0
+        if job.timeline_fit == "High":
+            timeline_bonus = 20
+        elif job.timeline_fit == "Medium":
+            timeline_bonus = 10
+
+        stipend_bonus = 0
+        if job.stipend_tier == "Both Semesters (₹30k+)":
+            stipend_bonus = 20
+        elif job.stipend_tier == "One Semester (₹10k-29k)":
+            stipend_bonus = 10
             
         ppo_bonus = 0
         if job.ppo_signal == "Explicit PPO":
@@ -516,6 +625,6 @@ class JobScorer:
         elif job.ppo_signal == "Possible":
             ppo_bonus = 20
             
-        job.career_priority = job.pre_ai_rank + company_bonus + ppo_bonus
+        job.career_priority = job.pre_ai_rank + company_bonus + ppo_bonus + noc_bonus + duration_bonus + timeline_bonus + stipend_bonus
         
         return job

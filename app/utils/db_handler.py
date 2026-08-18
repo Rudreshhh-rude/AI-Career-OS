@@ -87,6 +87,10 @@ def init_db():
             ("company_signal", "TEXT DEFAULT 'Unknown'"),
             ("ppo_signal", "TEXT DEFAULT 'Unknown'"),
             ("ppo_evidence", "TEXT DEFAULT ''"),
+            ("noc_confidence", "TEXT DEFAULT 'Unknown'"),
+            ("internship_duration", "TEXT DEFAULT 'Unknown'"),
+            ("timeline_fit", "TEXT DEFAULT 'Unknown'"),
+            ("stipend_tier", "TEXT DEFAULT 'Unknown'"),
             ("career_priority", "INTEGER DEFAULT 0")
         ]:
             try:
@@ -230,7 +234,8 @@ def get_pending_jobs():
                required_skills, preferred_skills, missing_skills,
                ai_reason, ai_provider, ai_analysis_status, id,
                india_eligible, location_type, work_mode, job_category, created_at,
-               company_signal, ppo_signal, ppo_evidence, career_priority
+               company_signal, ppo_signal, ppo_evidence, noc_confidence, internship_duration,
+               timeline_fit, stipend_tier, career_priority
         FROM jobs
         WHERE ai_analysis_status = 'pending'
           AND (url_status IS NULL OR url_status NOT IN ('closed', 'expired', '404', 'dead'))
@@ -273,7 +278,11 @@ def get_pending_jobs():
         job.company_signal = row[25]
         job.ppo_signal = row[26]
         job.ppo_evidence = row[27]
-        job.career_priority = row[28]
+        job.noc_confidence = row[28]
+        job.internship_duration = row[29]
+        job.timeline_fit = row[30]
+        job.stipend_tier = row[31]
+        job.career_priority = row[32]
         
         pending_jobs.append(job)
         
@@ -289,13 +298,13 @@ def save_jobs(jobs):
         quality_score, match_score, priority_score, eligible_2028, fresher_friendly, should_apply,
         required_skills, preferred_skills, missing_skills, ai_reason, ai_provider, ai_analysis_status,
         recommendation_tier, india_eligible, location_type, work_mode, job_category, url_status, pre_ai_rank,
-        company_signal, ppo_signal, ppo_evidence, career_priority
+        company_signal, ppo_signal, ppo_evidence, noc_confidence, internship_duration, timeline_fit, stipend_tier, career_priority
     ) VALUES (
         ?, ?, ?, ?, ?, ?,
         ?, ?, ?, ?, ?, ?,
         ?, ?, ?, ?, ?, ?,
         ?, ?, ?, ?, ?, ?, ?,
-        ?, ?, ?, ?
+        ?, ?, ?, ?, ?, ?, ?, ?
     )
     ON CONFLICT(url) DO UPDATE SET
         match_score       = excluded.match_score,
@@ -319,6 +328,10 @@ def save_jobs(jobs):
         company_signal    = excluded.company_signal,
         ppo_signal        = excluded.ppo_signal,
         ppo_evidence      = excluded.ppo_evidence,
+        noc_confidence    = excluded.noc_confidence,
+        internship_duration = excluded.internship_duration,
+        timeline_fit      = excluded.timeline_fit,
+        stipend_tier      = excluded.stipend_tier,
         career_priority   = excluded.career_priority
     WHERE jobs.ai_analysis_status = 'pending'
     """
@@ -350,7 +363,7 @@ def save_jobs(jobs):
             getattr(job, "ai_analysis_status", "pending"),
             
             getattr(job, "recommendation_tier", "Unknown"),
-            getattr(job, "india_eligible", False),
+            getattr(job, "india_eligible", None),
             getattr(job, "location_type", "Unknown"),
             getattr(job, "work_mode", "Unknown"),
             getattr(job, "job_category", "Unknown"),
@@ -359,6 +372,10 @@ def save_jobs(jobs):
             getattr(job, "company_signal", "Unknown"),
             getattr(job, "ppo_signal", "Unknown"),
             getattr(job, "ppo_evidence", ""),
+            getattr(job, "noc_confidence", "Unknown"),
+            getattr(job, "internship_duration", "Unknown"),
+            getattr(job, "timeline_fit", "Unknown"),
+            getattr(job, "stipend_tier", "Unknown"),
             getattr(job, "career_priority", 0)
         ))
 

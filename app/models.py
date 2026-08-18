@@ -47,6 +47,10 @@ class Job:
     company_signal: str = "Unknown"
     ppo_signal: str = "Unknown"
     ppo_evidence: str = ""
+    noc_confidence: str = "Unknown"
+    internship_duration: str = "Unknown"
+    timeline_fit: str = "Unknown"
+    stipend_tier: str = "Unknown"
     career_priority: int = 0
 
     def is_relevant(self):
